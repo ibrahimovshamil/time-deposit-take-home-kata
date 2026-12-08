@@ -25,4 +25,22 @@ class HexagonalArchitectureTest {
                         "org.ikigaidigital.timedeposit.config..")
                 .check(classes);
     }
+
+    @Test
+    void applicationDependsOnNoFrameworkOrAdapter() {
+        JavaClasses classes = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages("org.ikigaidigital.timedeposit");
+
+        noClasses().that().resideInAPackage("org.ikigaidigital.timedeposit.application..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "org.springframework..",
+                        "jakarta.persistence..",
+                        "jakarta.transaction..",
+                        "org.hibernate..",
+                        "org.ikigaidigital.timedeposit.adapter..",
+                        "org.ikigaidigital.timedeposit.config..",
+                        "org.ikigaidigital")
+                .check(classes);
+    }
 }

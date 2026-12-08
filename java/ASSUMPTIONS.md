@@ -7,6 +7,11 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
 
 ## API
 
+- **Order of deposits.**
+  *Unclear:* the brief says "get all time deposits" but gives no order and no paging.
+  *Assumed:* both endpoints return every deposit, ordered by id ascending, with no pagination.
+  *Why:* a stable order makes responses predictable and testable; paging was not asked for.
+
 ## Persistence
 
 ## Money and precision
@@ -29,3 +34,8 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
   *Why:* the existing calculator never looks at withdrawals, and its results must be preserved. Each deposit in the domain model already carries its withdrawals, so a future interest rule can use them without changing the model.
 
 ## Scope
+
+- **Updating all balances at once.**
+  *Unclear:* the brief does not say how many deposits exist or whether updates must be batched.
+  *Assumed:* one update call loads all deposits, applies one month of interest in memory and writes every balance back (unchanged ones included), then returns them.
+  *Why:* simplest correct behaviour for the expected size. Chunked processing is a later change behind the same use case.
