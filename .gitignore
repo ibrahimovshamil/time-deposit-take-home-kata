@@ -12,3 +12,6 @@ yarn-error.log
 npm-debug.log*
 *.iml
 *.DotSettings.user
+# Claude Code local/temp files
+java/.claude/settings.local.json
+java/.claude/tmp/
