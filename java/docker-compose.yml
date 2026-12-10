@@ -1,0 +1,31 @@
+name: time-deposit
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: timedeposit
+      POSTGRES_USER: timedeposit
+      POSTGRES_PASSWORD: timedeposit
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U timedeposit -d timedeposit"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/timedeposit
+      SPRING_DATASOURCE_USERNAME: timedeposit
+      SPRING_DATASOURCE_PASSWORD: timedeposit
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata: {}

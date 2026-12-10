@@ -84,3 +84,15 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
   *Unclear:* the brief does not say how many deposits exist or whether updates must be batched.
   *Assumed:* one update call loads all deposits, applies one month of interest in memory and writes every balance back (unchanged ones included), then returns them.
   *Why:* simplest correct behaviour for the expected size. Chunked processing is a later change behind the same use case.
+
+## Operations
+
+- **Health endpoint.**
+  *Unclear:* the brief asks for exactly two endpoints and says nothing about monitoring.
+  *Assumed:* Spring Boot Actuator exposes only `/actuator/health` over HTTP, without authentication. It returns status only (`{"status":"UP"}`, or 503 `{"status":"DOWN"}`); the status includes the database check, but no component details are shown. No other Actuator endpoint is exposed. Health, like Swagger UI, is not counted as a business endpoint.
+  *Why:* a container setup needs a liveness signal, and showing status only leaks nothing while security stays out of scope.
+
+- **Running in containers.**
+  *Unclear:* the brief asks for docker-compose as an optional extra but gives no details.
+  *Assumed:* `docker-compose.yml` starts PostgreSQL 16 and the app, which is built from a multi-stage `Dockerfile` (Temurin 17, runs as a non-root user). The app starts only after Postgres reports healthy. Tests are skipped inside the image build; they run in `./mvnw verify`, which needs Docker for Testcontainers. The database is kept in a named volume (`pgdata`), so data, including interest already paid, survives `docker compose down`; the seed is loaded once, on the first start. `docker compose down -v` deletes the volume and the next start is seeded again. The credentials are local-development values in plain text, and Postgres is reachable only inside the compose network.
+  *Why:* one command gives a working, seeded API for review, without Docker-in-Docker in the build and without a port clash with a local database.
