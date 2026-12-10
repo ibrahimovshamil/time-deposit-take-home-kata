@@ -282,7 +282,16 @@ and checked in: `CLAUDE.md` and `.claude/`. How to run the result: [RUNNING.md](
 `opus` and `sonnet` are Claude Code model aliases set in each agent's front matter. At run time they
 resolve to the current Claude Opus and Claude Sonnet models.
 
-**Cost:** [FILL IN: subscription plan or API spend, and tokens if known, e.g. from `/cost` or the console usage page].
+**Cost:** Claude Code Pro subscription, so there was no per-token billing. Token usage by model, from
+Claude Code's `/usage`:
+
+| Model | Input | Output | Cache read | Cache write |
+|---|---|---|---|---|
+| `claude-opus-5-5` | 19.7k | 552.3k | 54.5m | 2.0m |
+| `claude-sonnet-5-5` | 7.0k | 104.2k | 2.4m | 491.7k |
+| `claude-haiku-5-5` | 76.9k | 5.6k | 0 | 0 |
+
+Haiku is not assigned to any agent above; Claude Code uses it for its own small background tasks.
 
 ## Setup
 
@@ -500,3 +509,14 @@ Under `## Scope`, after "Updating all balances at once.":
   - Add a short "Modes" paragraph after the models table: "**Modes.** The architect runs in `permissionMode: plan` (read-only planning); the reviewer is read-only by its tool list and runs with `effort: high`. The orchestrator ran in Claude Code's normal permission modes: the user approved tool use as it came up (later in auto mode, where Claude Code's classifier allows routine actions), and plan mode was used once to plan a change before making it. Commits always needed the user's explicit \"commit\" at Gate 2, in every mode."
 - Design approved by the user at Gate 1, with the decisions above.
 - Gate 2 (user): all three minor review fixes applied — RUNNING.md extending rules reworded (contract is shared with `LegacyInterestCalculatorTest`; deliberate result changes move/remove the case and pin new results in the new implementation's tests; replace `gold` with another unknown name before making it real); AI_USAGE.md names the resolved models (Opus 5.5, Sonnet 5.5) and the author placeholder also asks for plan and monthly price. Lines in `CLAUDE.md`, `.claude/agents/architect.md` and `.claude/skills/plan-task/SKILL.md` referring to the user's local notes folder removed in a separate commit (user, Gate 2).
+
+## Wrap-up
+- Commits (not pushed; commit hook ran `./mvnw -q verify` green before each):
+  - `170e8a7` build: ignore local Claude Code settings and temp files
+  - `05f8a86` docs: add implementation plan and per-step design records
+  - `eedaec2` docs: remove obsolete lines from CLAUDE.md and agent instructions
+  - `0e9d297` docs: add run instructions, assumptions and AI usage notes
+- Verify (Docker): Surefire 52/0/0/0, Failsafe 23/0/0/0; no code or config changed.
+- Manual: M1–M12 and M15 passed (implementer); M13 (Swagger UI click-through) left to the user.
+- Review: no blocker/major; three minors applied at Gate 2 (see Decisions).
+- Author filled in the cost: Claude Code Pro subscription; token usage per model from `/usage` (prices left out at the author's request).

@@ -20,7 +20,16 @@ and checked in: `CLAUDE.md` and `.claude/`. How to run the result: [RUNNING.md](
 
 **Modes.** The architect runs in `permissionMode: plan` (read-only planning); the reviewer is read-only by its tool list and runs with `effort: high`. The orchestrator ran in Claude Code's normal permission modes: the user approved tool use as it came up (later in auto mode, where Claude Code's classifier allows routine actions), and plan mode was used once to plan a change before making it. Commits always needed the user's explicit "commit" at Gate 2, in every mode.
 
-**Cost:** built on a Claude subscription, so there was no per-token billing. Token usage (input/output) and the equivalent API price are taken from Claude Code's `/usage`: [TO FILL IN BY THE AUTHOR: subscription plan and approximate monthly price; from /usage: input tokens, output tokens, API-equivalent price].
+**Cost:** Claude Code Pro subscription, so there was no per-token billing. Token usage by model, from
+Claude Code's `/usage`:
+
+| Model | Input | Output | Cache read | Cache write |
+|---|---|---|---|---|
+| `claude-opus-5-5` | 19.7k | 552.3k | 54.5m | 2.0m |
+| `claude-sonnet-5-5` | 7.0k | 104.2k | 2.4m | 491.7k |
+| `claude-haiku-5-5` | 76.9k | 5.6k | 0 | 0 |
+
+Haiku is not assigned to any agent above; Claude Code uses it for its own small background tasks.
 
 ## Setup
 
