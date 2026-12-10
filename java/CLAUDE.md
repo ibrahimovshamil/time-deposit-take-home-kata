@@ -35,4 +35,3 @@ depend on application ports, never the other way round. Spring wiring lives in `
 - One plan step = one atomic Conventional Commit (`feat:`, `test:`, `refactor:`, `build:`, `docs:`).
 - Smallest change that satisfies the step. No gold-plating, no extra endpoints or features.
 - Assumptions go only in `ASSUMPTIONS.md`. AI setup notes go in `AI_USAGE.md`.
-- `docs/drafts/` holds a hand-made reference plan. Do not read it unless the user asks to compare plans.

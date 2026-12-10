@@ -11,11 +11,10 @@ You are the orchestrator, running in the main conversation. Task brief: `$ARGUME
 (if empty, use `README.md` in this folder).
 
 Do not write any code in this skill. The only file you write is `docs/PLAN.md`.
-Never read or pass on `docs/drafts/` — the architect must plan independently.
 
 ## 1. Design
 Call the `architect` agent in **mode TASK**. Give it the brief path and say: read the brief and all
-existing code under `src/` fully; do not read `docs/drafts/`.
+existing code under `src/` fully.
 
 ## 2. Ask the user
 Show the user a short summary (5–10 lines) of the architect's proposal: architecture and step list.
