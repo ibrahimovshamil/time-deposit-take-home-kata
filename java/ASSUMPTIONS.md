@@ -5,7 +5,22 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
 
 ## Time and dates
 
+- **What "today" means.**
+  *Unclear:* the update endpoint's date defaults to "today", but the brief names no time zone.
+  *Assumed:* today is `LocalDate.now(clock)` from an injected `java.time.Clock` whose zone comes from `app.time-zone` (default `UTC`).
+  *Why:* every deposit must use the same calendar day, regardless of where the server runs. An injected clock also makes the default testable.
+
 ## API
+
+- **The optional date parameter.**
+  *Unclear:* the brief says the update endpoint takes an optional date, but not its name, location or format.
+  *Assumed:* query parameter `asOfDate` in ISO format `yyyy-MM-dd`. When it is absent, today is used. A malformed value returns 400 `application/problem+json` (RFC 9457) and updates nothing.
+  *Why:* ISO dates are unambiguous. Invalid input handling is not required by the brief, but the framework's standard problem response costs nothing and never pays interest on a bad date.
+
+- **HTTP method, path and response of the two endpoints.**
+  *Unclear:* the brief names the two operations but not their methods, paths or responses.
+  *Assumed:* `GET /time-deposits` returns all deposits. `POST /time-deposits/balance-updates` applies one month of interest to all deposits and returns 200 with all deposits after the update, in the same shape as the GET.
+  *Why:* the update changes state and is not idempotent (each call pays one more month), so neither GET nor PUT fits. Returning the result saves a second call.
 
 - **Order of deposits.**
   *Unclear:* the brief says "get all time deposits" but gives no order and no paging.
@@ -18,6 +33,11 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
   *Why:* chronological order is the natural reading; `id` breaks ties so the order is stable.
 
 ## Persistence
+
+- **Atomic updates and concurrent runs.**
+  *Unclear:* the brief does not say whether an update may be partly applied, or what happens if two updates run at the same time.
+  *Assumed:* one update runs in a single database transaction. The deposit rows are locked before balances are read (`PESSIMISTIC_WRITE`, which PostgreSQL runs as `SELECT … FOR NO KEY UPDATE`), so concurrent runs queue up: the second waits, then applies its month on top of the first. Both runs still pay, as the calculator requires. A failure rolls everything back.
+  *Why:* no lost updates and no half-paid runs, without adding a guard the spec does not have.
 
 - **Column types and precision.**
   *Unclear:* the brief says Integer, String, Date and Decimal but gives no database types or precision.

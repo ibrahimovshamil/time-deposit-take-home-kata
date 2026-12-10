@@ -1,6 +1,7 @@
 package org.ikigaidigital.timedeposit.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -41,6 +42,17 @@ class HexagonalArchitectureTest {
                         "org.ikigaidigital.timedeposit.adapter..",
                         "org.ikigaidigital.timedeposit.config..",
                         "org.ikigaidigital")
+                .check(classes);
+    }
+
+    @Test
+    void adaptersDoNotDependOnEachOther() {
+        JavaClasses classes = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages("org.ikigaidigital.timedeposit");
+
+        slices().matching("org.ikigaidigital.timedeposit.adapter.(*).(*)..")
+                .should().notDependOnEachOther()
                 .check(classes);
     }
 }

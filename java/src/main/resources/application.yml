@@ -12,3 +12,13 @@ spring:
     properties.hibernate.globally_quoted_identifiers: true
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  mvc:
+    problemdetails:
+      enabled: true
+
+springdoc:
+  swagger-ui:
+    url: /openapi/time-deposits.yaml
+
+app:
+  time-zone: UTC
