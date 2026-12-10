@@ -78,12 +78,27 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
   *Assumed:* they do not. They are stored and returned unchanged, and the calculation ignores them.
   *Why:* the existing calculator never looks at withdrawals, and its results must be preserved. Each deposit in the domain model already carries its withdrawals, so a future interest rule can use them without changing the model.
 
+- **Plan types.**
+  *Unclear:* the brief lists `basic`, `student` and `premium` but does not say how `planType` is stored or whether other values are allowed.
+  *Assumed:* `planType` is free text (`VARCHAR(255) NOT NULL`), with no enum and no check constraint. It is matched exactly as the calculator does: case-sensitive, so values such as `Basic` or `gold` are stored and returned but earn nothing.
+  *Why:* the calculator defines the rules and already treats unknown values as "earns nothing"; an enum would reject or rewrite data the code accepts. A new plan then needs a new interest rule, not a schema change.
+
+- **Updating more than once.**
+  *Unclear:* the brief does not say what happens when balances are updated twice for the same month or the same date.
+  *Assumed:* every call pays one more month of interest, even with the same `asOfDate`. There is no "already paid" guard; `lastInterestAppliedDate` is written but never checked.
+  *Why:* the calculator works this way and its results must be preserved. Preventing double payment is the job of whoever schedules the update.
+
 ## Scope
 
 - **Updating all balances at once.**
   *Unclear:* the brief does not say how many deposits exist or whether updates must be batched.
   *Assumed:* one update call loads all deposits, applies one month of interest in memory and writes every balance back (unchanged ones included), then returns them.
   *Why:* simplest correct behaviour for the expected size. Chunked processing is a later change behind the same use case.
+
+- **Security.**
+  *Unclear:* the brief says nothing about authentication or authorisation.
+  *Assumed:* none. Both endpoints, Swagger UI and the health endpoint are open.
+  *Why:* not asked for. Security can be added as a web-layer concern (for example Spring Security) without touching the domain or application code.
 
 ## Operations
 
