@@ -1,3 +1,14 @@
 spring:
-  application:
-    name: time-deposit
+  application.name: time-deposit
+  datasource:
+    url: jdbc:postgresql://localhost:5432/timedeposit
+    username: timedeposit
+    password: timedeposit
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+      naming.physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    properties.hibernate.globally_quoted_identifiers: true
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
