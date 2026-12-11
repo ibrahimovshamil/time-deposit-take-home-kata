@@ -73,6 +73,11 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
 
 ## Calculation behaviour
 
+- **The calculator's `double` arithmetic.**
+  *Unclear:* the brief says the calculator works correctly in production and its results must not change, but it calculates money in `double`, which a new design would not do.
+  *Assumed:* the arithmetic is kept exactly as it is, with its visible effects: a half-cent interest can round down (student 6.00 → `6.01`, where decimal arithmetic gives `6.02`); results carry binary noise (`1001.6600000000001`, shown as `1001.66`); interest that rounds to 0.00 still sets `lastInterestAppliedDate`; a negative balance gets negative interest. All of these are pinned by tests with literal values.
+  *Why:* switching to `BigDecimal` arithmetic would change some customers' balances, which the brief forbids. A correction is a business decision: a new `InterestCalculator` implementation behind the existing port, with its own literal-value tests.
+
 - **Withdrawals do not change the balance or the interest.**
   *Unclear:* the brief stores and returns withdrawals, but does not say whether they reduce the balance or the interest.
   *Assumed:* they do not. They are stored and returned unchanged, and the calculation ignores them.
