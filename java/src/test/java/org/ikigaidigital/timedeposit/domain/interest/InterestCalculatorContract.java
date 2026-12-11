@@ -1,6 +1,7 @@
 package org.ikigaidigital.timedeposit.domain.interest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.ikigaidigital.timedeposit.testsupport.TestDeposits.aDeposit;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -17,10 +18,6 @@ public abstract class InterestCalculatorContract {
     private static final LocalDate OPENED = LocalDate.of(2024, 1, 1);
 
     protected abstract InterestCalculator calculator();
-
-    private static Deposit deposit(Integer id, String plan, String balance, LocalDate opened, LocalDate prior) {
-        return new Deposit(id, plan, new BigDecimal(balance), opened, prior, List.of());
-    }
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(nullValues = "null", textBlock = """
@@ -45,32 +42,38 @@ public abstract class InterestCalculatorContract {
     void singleDepositCases(String description, String planType, BigDecimal balance, LocalDate openedDate,
                             LocalDate priorDate, LocalDate asOfDate, BigDecimal expectedBalance,
                             LocalDate expectedDate) {
-        Deposit input = new Deposit(1, planType, balance, openedDate, priorDate, List.of());
+        Deposit input = aDeposit().planType(planType).balance(balance).openedDate(openedDate)
+                .lastInterestAppliedDate(priorDate).build();
 
         List<Deposit> result = calculator().applyMonthlyInterest(List.of(input), asOfDate);
 
         assertThat(result).containsExactly(
-                new Deposit(1, planType, expectedBalance, openedDate, expectedDate, List.of()));
+                aDeposit().planType(planType).balance(expectedBalance).openedDate(openedDate)
+                        .lastInterestAppliedDate(expectedDate).build());
     }
 
     @Test
     void preservesOrderAndIdsOfMixedList() {
         LocalDate asOf = LocalDate.of(2024, 2, 15);
         List<Deposit> input = List.of(
-                deposit(5, "basic", "1234567.00", OPENED, null),
-                deposit(4, "premium", "1234567.00", OPENED, null),
-                deposit(3, "student", "1000.00", OPENED, null),
-                deposit(2, "gold", "1000.00", OPENED, null),
-                deposit(1, "basic", "1000.00", OPENED, LocalDate.of(2023, 12, 1)));
+                aDeposit().id(5).planType("basic").balance(new BigDecimal("1234567.00")).openedDate(OPENED).build(),
+                aDeposit().id(4).planType("premium").balance(new BigDecimal("1234567.00")).openedDate(OPENED).build(),
+                aDeposit().id(3).planType("student").balance(new BigDecimal("1000.00")).openedDate(OPENED).build(),
+                aDeposit().id(2).planType("gold").balance(new BigDecimal("1000.00")).openedDate(OPENED).build(),
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED)
+                        .lastInterestAppliedDate(LocalDate.of(2023, 12, 1)).build());
 
         List<Deposit> result = calculator().applyMonthlyInterest(input, asOf);
 
         assertThat(result).containsExactly(
-                new Deposit(5, "basic", new BigDecimal("1235595.81"), OPENED, asOf, List.of()),
-                new Deposit(4, "premium", new BigDecimal("1234567.0"), OPENED, null, List.of()),
-                new Deposit(3, "student", new BigDecimal("1002.5"), OPENED, asOf, List.of()),
-                new Deposit(2, "gold", new BigDecimal("1000.0"), OPENED, null, List.of()),
-                new Deposit(1, "basic", new BigDecimal("1000.83"), OPENED, asOf, List.of()));
+                aDeposit().id(5).planType("basic").balance(new BigDecimal("1235595.81")).openedDate(OPENED)
+                        .lastInterestAppliedDate(asOf).build(),
+                aDeposit().id(4).planType("premium").balance(new BigDecimal("1234567.0")).openedDate(OPENED).build(),
+                aDeposit().id(3).planType("student").balance(new BigDecimal("1002.5")).openedDate(OPENED)
+                        .lastInterestAppliedDate(asOf).build(),
+                aDeposit().id(2).planType("gold").balance(new BigDecimal("1000.0")).openedDate(OPENED).build(),
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.83")).openedDate(OPENED)
+                        .lastInterestAppliedDate(asOf).build());
     }
 
     @Test
@@ -78,18 +81,20 @@ public abstract class InterestCalculatorContract {
         List<Withdrawal> withdrawals = List.of(
                 new Withdrawal(1, new BigDecimal("100.00"), LocalDate.of(2024, 1, 15)),
                 new Withdrawal(2, new BigDecimal("50.00"), LocalDate.of(2024, 1, 20)));
-        Deposit input = new Deposit(1, "basic", new BigDecimal("1000.00"), OPENED, null, withdrawals);
+        Deposit input = aDeposit().planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED)
+                .withdrawals(withdrawals).build();
         LocalDate asOf = LocalDate.of(2024, 2, 1);
 
         List<Deposit> result = calculator().applyMonthlyInterest(List.of(input), asOf);
 
         assertThat(result).containsExactly(
-                new Deposit(1, "basic", new BigDecimal("1000.83"), OPENED, asOf, withdrawals));
+                aDeposit().planType("basic").balance(new BigDecimal("1000.83")).openedDate(OPENED)
+                        .lastInterestAppliedDate(asOf).withdrawals(withdrawals).build());
     }
 
     @Test
     void doesNotModifyInputList() {
-        Deposit d = deposit(1, "basic", "1000.00", OPENED, null);
+        Deposit d = aDeposit().planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED).build();
         List<Deposit> input = new ArrayList<>(List.of(d));
 
         List<Deposit> result = calculator().applyMonthlyInterest(input, LocalDate.of(2024, 2, 1));
@@ -111,18 +116,21 @@ public abstract class InterestCalculatorContract {
     void runningTwiceOnTheResultPaysTwice() {
         LocalDate asOf = LocalDate.of(2024, 2, 1);
         List<Deposit> once = calculator().applyMonthlyInterest(
-                List.of(deposit(1, "basic", "1000.00", OPENED, null)), asOf);
+                List.of(aDeposit().planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED).build()),
+                asOf);
 
         List<Deposit> twice = calculator().applyMonthlyInterest(once, asOf);
 
         assertThat(twice).containsExactly(
-                new Deposit(1, "basic", new BigDecimal("1001.6600000000001"), OPENED, asOf, List.of()));
+                aDeposit().planType("basic").balance(new BigDecimal("1001.6600000000001")).openedDate(OPENED)
+                        .lastInterestAppliedDate(asOf).build());
     }
 
     @Test
     void chainedRunsCarryTheExactBalance() {
         LocalDate asOf = LocalDate.of(2024, 2, 1);
-        List<Deposit> current = List.of(deposit(1, "basic", "17.93", OPENED, null));
+        List<Deposit> current = List.of(
+                aDeposit().planType("basic").balance(new BigDecimal("17.93")).openedDate(OPENED).build());
         List<BigDecimal> balances = new ArrayList<>();
 
         for (int run = 0; run < 8; run++) {
@@ -135,6 +143,7 @@ public abstract class InterestCalculatorContract {
                 new BigDecimal("17.980000000000008"), new BigDecimal("17.99000000000001"),
                 new BigDecimal("18.00000000000001"), new BigDecimal("18.02000000000001"));
         assertThat(current.get(0)).isEqualTo(
-                new Deposit(1, "basic", new BigDecimal("18.02000000000001"), OPENED, asOf, List.of()));
+                aDeposit().planType("basic").balance(new BigDecimal("18.02000000000001")).openedDate(OPENED)
+                        .lastInterestAppliedDate(asOf).build());
     }
 }

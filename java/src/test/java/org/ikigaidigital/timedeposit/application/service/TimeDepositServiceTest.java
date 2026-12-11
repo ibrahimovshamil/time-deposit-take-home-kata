@@ -1,6 +1,7 @@
 package org.ikigaidigital.timedeposit.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.ikigaidigital.timedeposit.testsupport.TestDeposits.aDeposit;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -17,20 +18,17 @@ class TimeDepositServiceTest {
 
     private static final LocalDate OPENED = LocalDate.of(2024, 1, 1);
 
-    private static Deposit deposit(Integer id, String plan, String balance) {
-        return new Deposit(id, plan, new BigDecimal(balance), OPENED, null, List.of());
-    }
-
     private static TimeDepositService serviceOver(InMemoryTimeDepositRepository repo) {
         return new TimeDepositService(repo, new LegacyInterestCalculator(new TimeDepositCalculator()));
     }
 
     @Test
     void getAllReturnsRepositoryDepositsInIdOrder() {
-        Deposit d1 = new Deposit(1, "basic", new BigDecimal("1000.00"), OPENED, null,
-                List.of(new Withdrawal(1, new BigDecimal("100.00"), LocalDate.of(2024, 1, 15))));
-        Deposit d2 = deposit(2, "gold", "1000.00");
-        Deposit d3 = deposit(3, "premium", "1234567.00");
+        Deposit d1 = aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED)
+                .withdrawals(List.of(new Withdrawal(1, new BigDecimal("100.00"), LocalDate.of(2024, 1, 15))))
+                .build();
+        Deposit d2 = aDeposit().id(2).planType("gold").balance(new BigDecimal("1000.00")).openedDate(OPENED).build();
+        Deposit d3 = aDeposit().id(3).planType("premium").balance(new BigDecimal("1234567.00")).openedDate(OPENED).build();
         InMemoryTimeDepositRepository repo = new InMemoryTimeDepositRepository(d1, d2, d3);
 
         assertThat(serviceOver(repo).getAll()).containsExactly(d1, d2, d3);
@@ -41,9 +39,10 @@ class TimeDepositServiceTest {
 
     @Test
     void updateAllAppliesOneMonthStoresAndReturnsUpdatedDeposits() {
-        InMemoryTimeDepositRepository repo = new InMemoryTimeDepositRepository(deposit(1, "basic", "1000.00"));
-        Deposit expected = new Deposit(1, "basic", new BigDecimal("1000.83"), OPENED,
-                LocalDate.of(2024, 2, 1), List.of());
+        InMemoryTimeDepositRepository repo = new InMemoryTimeDepositRepository(
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED).build());
+        Deposit expected = aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.83")).openedDate(OPENED)
+                .lastInterestAppliedDate(LocalDate.of(2024, 2, 1)).build();
 
         assertThat(serviceOver(repo).updateAll(LocalDate.of(2024, 2, 1))).containsExactly(expected);
         assertThat(repo.updateBalancesCalls).containsExactly(List.of(expected));
@@ -54,14 +53,16 @@ class TimeDepositServiceTest {
 
     @Test
     void updateAllTwiceCompounds() {
-        InMemoryTimeDepositRepository repo = new InMemoryTimeDepositRepository(deposit(1, "basic", "1000.00"));
+        InMemoryTimeDepositRepository repo = new InMemoryTimeDepositRepository(
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED).build());
         TimeDepositService service = serviceOver(repo);
         LocalDate asOf = LocalDate.of(2024, 2, 1);
 
         service.updateAll(asOf);
         List<Deposit> second = service.updateAll(asOf);
 
-        Deposit expected = new Deposit(1, "basic", new BigDecimal("1001.6600000000001"), OPENED, asOf, List.of());
+        Deposit expected = aDeposit().id(1).planType("basic").balance(new BigDecimal("1001.6600000000001"))
+                .openedDate(OPENED).lastInterestAppliedDate(asOf).build();
         assertThat(second).containsExactly(expected);
         assertThat(repo.stored()).containsExactly(expected);
         assertThat(repo.updateBalancesCalls).hasSize(2);
@@ -71,15 +72,17 @@ class TimeDepositServiceTest {
     @Test
     void updateAllProcessesEveryDepositInRepositoryOrder() {
         InMemoryTimeDepositRepository repo = new InMemoryTimeDepositRepository(
-                deposit(1, "basic", "1000.00"),
-                deposit(2, "gold", "1000.00"),
-                deposit(3, "basic", "1234567.00"));
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED).build(),
+                aDeposit().id(2).planType("gold").balance(new BigDecimal("1000.00")).openedDate(OPENED).build(),
+                aDeposit().id(3).planType("basic").balance(new BigDecimal("1234567.00")).openedDate(OPENED).build());
         LocalDate asOf = LocalDate.of(2024, 2, 15);
 
         List<Deposit> expected = List.of(
-                new Deposit(1, "basic", new BigDecimal("1000.83"), OPENED, asOf, List.of()),
-                new Deposit(2, "gold", new BigDecimal("1000.0"), OPENED, null, List.of()),
-                new Deposit(3, "basic", new BigDecimal("1235595.81"), OPENED, asOf, List.of()));
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.83")).openedDate(OPENED)
+                        .lastInterestAppliedDate(asOf).build(),
+                aDeposit().id(2).planType("gold").balance(new BigDecimal("1000.0")).openedDate(OPENED).build(),
+                aDeposit().id(3).planType("basic").balance(new BigDecimal("1235595.81")).openedDate(OPENED)
+                        .lastInterestAppliedDate(asOf).build());
 
         assertThat(serviceOver(repo).updateAll(asOf)).containsExactlyElementsOf(expected);
         assertThat(repo.updateBalancesCalls).containsExactly(expected);
@@ -91,12 +94,14 @@ class TimeDepositServiceTest {
                 new Withdrawal(1, new BigDecimal("100.00"), LocalDate.of(2024, 1, 15)),
                 new Withdrawal(2, new BigDecimal("50.00"), LocalDate.of(2024, 1, 20)));
         InMemoryTimeDepositRepository repo = new InMemoryTimeDepositRepository(
-                new Deposit(1, "basic", new BigDecimal("1000.00"), OPENED, null, withdrawals));
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.00")).openedDate(OPENED)
+                        .withdrawals(withdrawals).build());
 
         List<Deposit> result = serviceOver(repo).updateAll(LocalDate.of(2024, 2, 1));
 
-        assertThat(result).containsExactly(new Deposit(1, "basic", new BigDecimal("1000.83"), OPENED,
-                LocalDate.of(2024, 2, 1), withdrawals));
+        assertThat(result).containsExactly(
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.83")).openedDate(OPENED)
+                        .lastInterestAppliedDate(LocalDate.of(2024, 2, 1)).withdrawals(withdrawals).build());
     }
 
     @Test
@@ -136,8 +141,7 @@ class TimeDepositServiceTest {
                 for (int i = 0; i < stored.size(); i++) {
                     Deposit old = stored.get(i);
                     if (old.id().equals(u.id())) {
-                        stored.set(i, new Deposit(old.id(), old.planType(), u.balance(), old.openedDate(),
-                                u.lastInterestAppliedDate(), old.withdrawals()));
+                        stored.set(i, old.withInterestApplied(u.balance(), u.lastInterestAppliedDate()));
                     }
                 }
             }

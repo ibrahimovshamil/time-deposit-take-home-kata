@@ -9,10 +9,15 @@ final class TimeDepositPersistenceMapper {
     }
 
     static Deposit toDomain(TimeDepositEntity e) {
-        return new Deposit(e.getId(), e.getPlanType(), e.getBalance(), e.getOpenedDate(),
-                e.getLastInterestAppliedDate(),
-                e.getWithdrawals().stream()
+        return Deposit.builder()
+                .id(e.getId())
+                .planType(e.getPlanType())
+                .balance(e.getBalance())
+                .openedDate(e.getOpenedDate())
+                .lastInterestAppliedDate(e.getLastInterestAppliedDate())
+                .withdrawals(e.getWithdrawals().stream()
                         .map(w -> new Withdrawal(w.getId(), w.getAmount(), w.getDate()))
-                        .toList());
+                        .toList())
+                .build();
     }
 }

@@ -81,7 +81,7 @@ Local files (`.claude/settings.local.json`, `.claude/tmp/`) are git-ignored.
    Nothing is pushed by an agent.
 8. The commit hash and review notes are appended to the design file ("Wrap-up").
 
-The plan and the ten design files ([docs/PLAN.md](docs/PLAN.md), [docs/steps/](docs/steps/)) are the
+The plan and the eleven design files ([docs/PLAN.md](docs/PLAN.md), [docs/steps/](docs/steps/)) are the
 full record of the work: what each agent proposed, what the user decided, and how each step ended.
 
 | Step | Commit | Message |
@@ -95,7 +95,8 @@ full record of the work: what each agent proposed, what the user decided, and ho
 | 7 | `ba37314` | feat: add seed data and local run with Testcontainers |
 | 8 | `c20d992` | build: add Actuator health, Dockerfile and docker-compose for local run |
 | 9 | `0e9d297` | docs: add run instructions, assumptions and AI usage notes |
-| 10 | (this commit) | fix: keep exact calculator balances between runs and round only in the API |
+| 10 | `f98076c` | fix: keep exact calculator balances between runs and round only in the API |
+| 11 | (this commit) | refactor: add Deposit builder and withInterestApplied, share a test data builder |
 
 ## Decisions made by the human at the gates
 
@@ -120,6 +121,7 @@ overrode some:
 - **Step 7:** seed loads by default; no POST in the seed test.
 - **Step 8:** *overrode the recommendation*: named Postgres volume, so data survives `docker compose down`.
 - **Step 10:** store the calculator's exact value (unscaled `NUMERIC`), round only for display in the API; withdrawal amounts stay `NUMERIC(19,2)`.
+- **Step 11:** refactor only: `Deposit.withInterestApplied` and Lombok `@Builder` on the `Deposit` record (null withdrawals become an empty list; no new validation); one shared test fixture `TestDeposits.aDeposit()` with defaults only for fields that do not affect interest; no builders for `Withdrawal`, entities or generated DTOs.
 
 ## Where the AI was wrong or was corrected
 

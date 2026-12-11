@@ -39,14 +39,10 @@ public class LegacyInterestCalculator implements InterestCalculator {
     private static List<Deposit> toDeposits(List<Deposit> deposits, List<TimeDeposit> legacy) {
         List<Deposit> result = new ArrayList<>(deposits.size());
         for (int i = 0; i < deposits.size(); i++) {
-            Deposit d = deposits.get(i);
             TimeDeposit t = legacy.get(i);
-            result.add(new Deposit(d.id(),
-                    d.planType(),
+            result.add(deposits.get(i).withInterestApplied(
                     MoneyConversion.toDecimal(t.getBalance()),
-                    d.openedDate(),
-                    t.getLastInterestAppliedDate(),
-                    d.withdrawals()));
+                    t.getLastInterestAppliedDate()));
         }
         return List.copyOf(result);
     }

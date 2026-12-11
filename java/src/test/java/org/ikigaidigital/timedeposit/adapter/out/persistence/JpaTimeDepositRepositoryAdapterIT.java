@@ -2,6 +2,7 @@ package org.ikigaidigital.timedeposit.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.ikigaidigital.timedeposit.testsupport.TestDeposits.aDeposit;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -70,12 +71,6 @@ class JpaTimeDepositRepositoryAdapterIT {
         return new Withdrawal(id, new BigDecimal(amount), LocalDate.parse(date));
     }
 
-    private static Deposit d(int id, String plan, String balance, String opened, String last,
-                             List<Withdrawal> withdrawals) {
-        return new Deposit(id, plan, new BigDecimal(balance), LocalDate.parse(opened),
-                last == null ? null : LocalDate.parse(last), withdrawals);
-    }
-
     private void orderFixture() {
         deposit(3, "gold", "2024-01-01", null, "300.00");
         deposit(1, "basic", "2024-01-01", null, "100.00");
@@ -88,12 +83,18 @@ class JpaTimeDepositRepositoryAdapterIT {
 
     private static List<Deposit> orderFixtureExpected() {
         return List.of(
-                d(1, "basic", "100.00", "2024-01-01", null,
-                        List.of(w(20, "30.00", "2024-02-01"), w(22, "10.00", "2024-02-01"),
-                                w(21, "50.00", "2024-03-01"))),
-                d(2, "student", "200.00", "2024-01-01", null, List.of()),
-                d(3, "gold", "300.00", "2024-01-01", null,
-                        List.of(w(23, "5.00", "2023-12-01"))));
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("100.00"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .withdrawals(List.of(w(20, "30.00", "2024-02-01"), w(22, "10.00", "2024-02-01"),
+                        w(21, "50.00", "2024-03-01")))
+                .build(),
+                aDeposit().id(2).planType("student").balance(new BigDecimal("200.00"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .build(),
+                aDeposit().id(3).planType("gold").balance(new BigDecimal("300.00"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .withdrawals(List.of(w(23, "5.00", "2023-12-01")))
+                .build());
     }
 
     @Test
@@ -120,9 +121,14 @@ class JpaTimeDepositRepositoryAdapterIT {
         withdrawal(10, 1, "100", "2024-01-15");
 
         assertThat(adapter.findAll()).containsExactly(
-                d(1, "basic", "1000.5", "2024-01-01", null,
-                        List.of(w(10, "100.00", "2024-01-15"))),
-                d(2, "premium", "1234567.00", "2023-06-15", "2024-01-31", List.of()));
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.5"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .withdrawals(List.of(w(10, "100.00", "2024-01-15")))
+                .build(),
+                aDeposit().id(2).planType("premium").balance(new BigDecimal("1234567.00"))
+                .openedDate(LocalDate.parse("2023-06-15"))
+                .lastInterestAppliedDate(LocalDate.parse("2024-01-31"))
+                .build());
     }
 
     @Test
@@ -150,15 +156,23 @@ class JpaTimeDepositRepositoryAdapterIT {
         withdrawal(10, 1, "100.00", "2024-01-15");
         deposit(2, "premium", "2024-01-01", "2023-12-01", "2000.00");
 
-        adapter.updateBalances(List.of(new Deposit(1, "CHANGED", new BigDecimal("1000.83"),
-                LocalDate.parse("2020-01-01"), LocalDate.parse("2024-02-01"), List.of())));
+        adapter.updateBalances(List.of(aDeposit().id(1).planType("CHANGED").balance(new BigDecimal("1000.83"))
+                .openedDate(LocalDate.parse("2020-01-01"))
+                .lastInterestAppliedDate(LocalDate.parse("2024-02-01"))
+                .build()));
         entityManager.flush();
         entityManager.clear();
 
         assertThat(adapter.findAll()).containsExactly(
-                d(1, "basic", "1000.83", "2024-01-01", "2024-02-01",
-                        List.of(w(10, "100.00", "2024-01-15"))),
-                d(2, "premium", "2000.00", "2024-01-01", "2023-12-01", List.of()));
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1000.83"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .lastInterestAppliedDate(LocalDate.parse("2024-02-01"))
+                .withdrawals(List.of(w(10, "100.00", "2024-01-15")))
+                .build(),
+                aDeposit().id(2).planType("premium").balance(new BigDecimal("2000.00"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .lastInterestAppliedDate(LocalDate.parse("2023-12-01"))
+                .build());
     }
 
     @Test
@@ -167,16 +181,26 @@ class JpaTimeDepositRepositoryAdapterIT {
         deposit(2, "premium", "2024-01-01", "2023-12-01", "2000.00");
 
         adapter.updateBalances(List.of(
-                new Deposit(1, "basic", new BigDecimal("1001.6600000000001"), LocalDate.parse("2024-01-01"),
-                        LocalDate.parse("2024-02-01"), List.of()),
-                new Deposit(2, "premium", new BigDecimal("2000.0"), LocalDate.parse("2024-01-01"),
-                        LocalDate.parse("2023-12-01"), List.of())));
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1001.6600000000001"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .lastInterestAppliedDate(LocalDate.parse("2024-02-01"))
+                .build(),
+                aDeposit().id(2).planType("premium").balance(new BigDecimal("2000.0"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .lastInterestAppliedDate(LocalDate.parse("2023-12-01"))
+                .build()));
         entityManager.flush();
         entityManager.clear();
 
         assertThat(adapter.findAll()).containsExactly(
-                d(1, "basic", "1001.6600000000001", "2024-01-01", "2024-02-01", List.of()),
-                d(2, "premium", "2000.00", "2024-01-01", "2023-12-01", List.of()));
+                aDeposit().id(1).planType("basic").balance(new BigDecimal("1001.6600000000001"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .lastInterestAppliedDate(LocalDate.parse("2024-02-01"))
+                .build(),
+                aDeposit().id(2).planType("premium").balance(new BigDecimal("2000.00"))
+                .openedDate(LocalDate.parse("2024-01-01"))
+                .lastInterestAppliedDate(LocalDate.parse("2023-12-01"))
+                .build());
         assertThat(jdbc.queryForList("SELECT \"balance\"::text FROM \"timeDeposits\" ORDER BY \"id\"",
                 String.class)).containsExactly("1001.6600000000001", "2000.00");
     }

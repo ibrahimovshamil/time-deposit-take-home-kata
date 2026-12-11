@@ -65,14 +65,15 @@ Each step adds the lines it introduces. (G = gap in the brief; labels are for th
 
 **Stack:** Java 17 (`<java.version>17</java.version>` → `--release 17`), Spring Boot 3.5.x, Spring Web,
 Bean Validation, springdoc-openapi UI, `openapi-generator-maven-plugin` 7.x, Spring Data JPA, PostgreSQL,
-Liquibase (`liquibase-core`), Actuator (health only), Testcontainers (postgresql), ArchUnit.
+Liquibase (`liquibase-core`), Actuator (health only), Testcontainers (postgresql), ArchUnit,
+Lombok (compile-time only, `@Builder` on `Deposit`; since Step 11).
 Unit tests `*Test` via Surefire; integration tests `*IT` via Failsafe.
 
 ```
 org.ikigaidigital                         TimeDeposit, TimeDepositCalculator   (legacy, untouched, not moved)
 org.ikigaidigital.timedeposit
   domain.model            Deposit (record: Integer id, String planType, BigDecimal balance, LocalDate openedDate,
-                          LocalDate lastInterestAppliedDate, List<Withdrawal> withdrawals), Withdrawal (record)
+                          LocalDate lastInterestAppliedDate, List<Withdrawal> withdrawals; `builder()`, `withInterestApplied(balance, date)` since Step 11), Withdrawal (record)
   domain.interest         InterestCalculator (port): List<Deposit> applyMonthlyInterest(List<Deposit>, LocalDate asOf)
                           LegacyInterestCalculator – Deposit → legacy TimeDeposit (same order), calls frozen
                                                      calculator, maps back by index, keeps withdrawals
@@ -217,6 +218,13 @@ Each step = one atomic Conventional Commit, green on its own, and adds its own `
 - **Tests first:** the contract expects `BigDecimal.valueOf(legacy double)` (e.g. `1000.0`, `1001.6600000000001`); 8 chained runs on basic 17.93 → `18.02000000000001` (port), JSON `18.02` with DB `18.02000000000001` (HTTP); persistence round trip of `1001.6600000000001`; changeset 004 in the changelog order.
 - **Commit:** `fix: keep exact calculator balances between runs and round only in the API`
 - **Done when:** `./mvnw verify` green (Surefire 54, Failsafe 25); legacy files unchanged; docker-compose shows cents in the API and exact values in `psql`, also on an existing volume.
+
+### Step 11 — Deposit builder and shared test data builder (post-plan refactor)
+- **Goal:** readability and safety only; no behaviour change. `Deposit.withInterestApplied(balance, lastInterestAppliedDate)` returns a copy with only those two fields changed (used by `LegacyInterestCalculator`). Lombok `@Builder` on `Deposit` (named setters) (used by the persistence mapper, so `openedDate` and `lastInterestAppliedDate` cannot be swapped). One shared test fixture `TestDeposits.aDeposit()` replaces the per-class `deposit(...)`/`d(...)` helpers. No builder for `Withdrawal`, entities or generated DTOs.
+- **Files:** `pom.xml` (Lombok), `domain/model/Deposit.java`, `domain/interest/LegacyInterestCalculator.java`, `adapter/out/persistence/TimeDepositPersistenceMapper.java`; tests: new `testsupport/TestDeposits.java`, `DepositTest` (+3), `InterestCalculatorContract`, `TimeDepositServiceTest`, `JpaTimeDepositRepositoryAdapterIT`; docs: `RUNNING.md`, `AI_USAGE.md`, this plan.
+- **Tests first:** `DepositTest` pins `withInterestApplied` and the builder with literal values (red: does not compile). The existing tests are the safety net, and every expected value in them is unchanged.
+- **Commit:** `refactor: add Deposit builder and withInterestApplied, share a test data builder`
+- **Done when:** `./mvnw verify` green (Surefire 57, Failsafe 25); legacy files unchanged; `new Deposit(` appears only in `Deposit.java` and `DepositTest`.
 
 ## Verification
 

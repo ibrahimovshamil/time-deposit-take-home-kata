@@ -16,7 +16,7 @@ how AI was used is in [AI_USAGE.md](AI_USAGE.md).
 
 | Command | What it runs | Docker |
 |---|---|---|
-| `./mvnw -q test` | 54 unit tests (Surefire): calculator characterization, interest contract, service, ArchUnit | no |
+| `./mvnw -q test` | 57 unit tests (Surefire): calculator characterization, interest contract, service, ArchUnit | no |
 | `./mvnw verify` | the unit tests, then 25 integration tests (Failsafe) against PostgreSQL 16 in Testcontainers; builds `target/time-deposit-kata-1.0-SNAPSHOT.jar` | yes |
 
 The REST interface (`TimeDepositsApi`) and its DTOs are generated during the build from
@@ -164,7 +164,7 @@ Hexagonal architecture. The legacy calculator is wrapped, not changed and not mo
 src/main/java/org/ikigaidigital/
   TimeDeposit.java, TimeDepositCalculator.java   original code, frozen byte for byte
   timedeposit/
-    domain/model/              Deposit, Withdrawal (records)
+    domain/model/              Deposit (record with a builder and withInterestApplied), Withdrawal (record)
     domain/interest/           InterestCalculator (port), LegacyInterestCalculator (wraps the frozen
                                calculator), MoneyConversion (the only place double meets BigDecimal)
     application/port/in/       GetAllTimeDepositsUseCase, UpdateAllBalancesUseCase
@@ -233,7 +233,7 @@ Rules for any new implementation:
 |---|---|---|
 | `TimeDepositCalculatorTest` | 21 | the frozen calculator on raw `double`s: plan rules, age limits, rounding quirks, "run twice pays twice", null plan type, 8 chained runs; every expected value is a literal printed by one run of the original code |
 | `LegacyInterestCalculatorTest` (extends `InterestCalculatorContract`) | 23 | the same cases through the port as `BigDecimal.valueOf` of the calculator's `double` (not rounded), plus order, withdrawals, input not modified, 8 chained runs |
-| `DepositTest` | 1 | the withdrawals list is copied defensively |
+| `DepositTest` | 4 | the withdrawals list is copied defensively; `withInterestApplied` changes only balance and date; the builder sets every field and defaults to no withdrawals |
 | `TimeDepositServiceTest` | 6 | use cases with an in-memory repository and the real legacy calculator |
 | `HexagonalArchitectureTest` | 3 | ArchUnit layer rules |
 | `JpaTimeDepositRepositoryAdapterIT` | 10 | schema from Liquibase, exact mapping and ordering, only balance/date written, row lock proven, exact unrounded balance stored |
