@@ -20,11 +20,5 @@ springdoc:
   swagger-ui:
     url: /openapi/time-deposits.yaml
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health
-
 app:
   time-zone: UTC

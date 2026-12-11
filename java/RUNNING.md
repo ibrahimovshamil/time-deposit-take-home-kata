@@ -16,8 +16,8 @@ how AI was used is in [AI_USAGE.md](AI_USAGE.md).
 
 | Command | What it runs | Docker |
 |---|---|---|
-| `./mvnw -q test` | 57 unit tests (Surefire): calculator characterization, interest contract, service, ArchUnit | no |
-| `./mvnw verify` | the unit tests, then 25 integration tests (Failsafe) against PostgreSQL 16 in Testcontainers; builds `target/time-deposit-kata-1.0-SNAPSHOT.jar` | yes |
+| `./mvnw -q test` | 50 unit tests (Surefire): calculator characterization, interest contract, service, ArchUnit | no |
+| `./mvnw verify` | the unit tests, then 15 integration tests (Failsafe) against PostgreSQL 16 in Testcontainers; builds `target/time-deposit-kata-1.0-SNAPSHOT.jar` | yes |
 
 The REST interface (`TimeDepositsApi`) and its DTOs are generated during the build from
 `src/main/resources/openapi/time-deposits.yaml` into `target/generated-sources/openapi`. Change the
@@ -217,7 +217,7 @@ Rules for any new implementation:
    balances are returned exactly as calculated, not rounded to cents (the next run starts from them; only
    the web adapter rounds, for display); `id`, `planType`, `openedDate` and `withdrawals` are passed through unchanged.
 3. If it computes interest for existing plans, add a test `class XTest extends InterestCalculatorContract`.
-   The 23 inherited cases are literal values from the legacy calculator and must pass unchanged.
+   The 21 inherited cases are literal values from the legacy calculator and must pass unchanged.
    Write new rules as new literal-value tests; never repeat the formula in a test.
 4. `InterestCalculatorContract` is shared: `LegacyInterestCalculatorTest` runs the same cases, so never
    edit an expected value in it. A deliberate change of results (for example withdrawal-aware interest)
@@ -231,15 +231,13 @@ Rules for any new implementation:
 
 | Test | Count | What it pins |
 |---|---|---|
-| `TimeDepositCalculatorTest` | 21 | the frozen calculator on raw `double`s: plan rules, age limits, rounding quirks, "run twice pays twice", null plan type, 8 chained runs; every expected value is a literal printed by one run of the original code |
-| `LegacyInterestCalculatorTest` (extends `InterestCalculatorContract`) | 23 | the same cases through the port as `BigDecimal.valueOf` of the calculator's `double` (not rounded), plus order, withdrawals, input not modified, 8 chained runs |
-| `DepositTest` | 4 | the withdrawals list is copied defensively; `withInterestApplied` changes only balance and date; the builder sets every field and defaults to no withdrawals |
-| `TimeDepositServiceTest` | 6 | use cases with an in-memory repository and the real legacy calculator |
+| `TimeDepositCalculatorTest` | 21 | the frozen calculator on raw `double`s: plan rules, age limits, rounding quirks, binary `double` artifacts in results, null plan type (fine at age ≤ 30, throws after), several deposits in one call (each independent; an existing date is overwritten when interest is paid), 8 chained runs (each run pays again and carries the unrounded `double`); every expected value is a literal printed by one run of the original code |
+| `LegacyInterestCalculatorTest` (extends `InterestCalculatorContract`) | 23 | every case above through our code, each expected value being `BigDecimal.valueOf` of the original's `double` (not rounded); plus order and ids, withdrawals, empty list. 21 come from the contract; the 2 null plan type twins are only in this class |
+| `TimeDepositServiceTest` | 3 | with an in-memory repository and the real legacy calculator: `getAll` reads without locking or writing; `updateAll` reads with the lock, applies one month to every deposit, stores and returns them; a second `updateAll` pays again on the stored result |
 | `HexagonalArchitectureTest` | 3 | ArchUnit layer rules |
-| `JpaTimeDepositRepositoryAdapterIT` | 10 | schema from Liquibase, exact mapping and ordering, only balance/date written, row lock proven, exact unrounded balance stored |
-| `TimeDepositApiIT` | 9 | HTTP end to end: whole JSON bodies, default date from a fixed `Clock`, 400 problem+json, exactly two endpoints, Swagger UI, balance shown in cents while the database keeps the exact value, 8 chained POSTs |
-| `SeedDataIT` | 3 | seed contents, changelog order, identity sequences continue after the seed |
-| `HealthEndpointIT` | 3 | health `UP`, only health exposed, database check `UP` |
+| `JpaTimeDepositRepositoryAdapterIT` | 7 | exact mapping and ordering, only balance/date written, exact unrounded balance stored, row lock proven, locking/writing require a transaction |
+| `TimeDepositApiIT` | 7 | HTTP end to end: whole JSON bodies, balance shown rounded half up to cents (a stored `1000.8299999999999` shows as `1000.83`) while the database keeps the exact value over 8 chained POSTs, default date from the `Clock` and the real `Clock` in UTC, 400 problem+json, Swagger UI serves the contract |
+| `SeedDataIT` | 1 | the seed loads by default and GET returns exactly the documented sample data |
 
 Unit tests run with `./mvnw -q test`. The `*IT` classes run in `./mvnw verify` against a real
 PostgreSQL 16 (Testcontainers, not H2).

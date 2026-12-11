@@ -42,6 +42,7 @@ class TimeDepositCalculatorTest {
             negative balance gets negative interest and date not set, basic,  -1200.00,   2024-01-01, null,       2024-02-01, -1201.0,    null
             opened after as-of date earns nothing,                   basic,   1000.00,    2024-03-01, null,       2024-02-01, 1000.0,     null
             existing date kept when no interest paid,                basic,   1000.00,    2024-01-01, 2023-12-01, 2024-01-11, 1000.0,     2023-12-01
+            result keeps the binary double artifact,                 basic,   1000.83,    2024-01-01, null,       2024-02-01, 1001.6600000000001, 2024-02-01
             null plan type at age 30 does not throw,                 null,    1000.00,    2024-01-01, null,       2024-01-31, 1000.0,     null
             """)
     void singleDeposit(
@@ -59,18 +60,6 @@ class TimeDepositCalculatorTest {
 
         assertThat(d.getBalance()).isEqualTo(expectedBalance);
         assertThat(d.getLastInterestAppliedDate()).isEqualTo(expectedDate);
-    }
-
-    @Test
-    void runningTwicePaysTwice() {
-        TimeDeposit d = deposit("basic", 1000.00, OPENED);
-        List<TimeDeposit> list = new ArrayList<>();
-        list.add(d);
-        TimeDepositCalculator calculator = new TimeDepositCalculator();
-        calculator.updateBalance(list, LocalDate.of(2024, 2, 1));
-        calculator.updateBalance(list, LocalDate.of(2024, 2, 1));
-        assertThat(d.getBalance()).isEqualTo(1001.6600000000001);
-        assertThat(d.getLastInterestAppliedDate()).isEqualTo(LocalDate.of(2024, 2, 1));
     }
 
     @Test

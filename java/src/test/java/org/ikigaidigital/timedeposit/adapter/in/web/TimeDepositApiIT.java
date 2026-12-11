@@ -10,15 +10,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.ikigaidigital.timedeposit.TestcontainersConfiguration;
-import org.ikigaidigital.timedeposit.application.port.in.GetAllTimeDepositsUseCase;
-import org.ikigaidigital.timedeposit.application.port.in.UpdateAllBalancesUseCase;
-import org.ikigaidigital.timedeposit.application.service.TimeDepositService;
-import org.ikigaidigital.timedeposit.config.TransactionalUpdateAllBalances;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +18,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -36,10 +27,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.web.method.HandlerMethod;
-import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
-import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.yaml.snakeyaml.Yaml;
 
 @SpringBootTest(webEnvironment = RANDOM_PORT, properties = "spring.liquibase.contexts=test")
 @Import(TestcontainersConfiguration.class)
@@ -62,10 +49,8 @@ class TimeDepositApiIT {
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
-    ApplicationContext context;
-    @Autowired
-    @Qualifier("requestMappingHandlerMapping")
-    RequestMappingHandlerMapping handlerMapping;
+    @Qualifier("clock")
+    Clock applicationClock;
 
     @AfterEach
     void cleanUp() {
@@ -93,9 +78,9 @@ class TimeDepositApiIT {
     }
 
     @Test
-    void getReturnsAllDepositsWithExactFieldsInIdOrder() {
+    void getReturnsAllDepositsWithExactFieldsInIdOrderAndBalanceRoundedHalfUpToCents() {
         deposit(2, "premium", "2023-06-15", "2024-01-31", "1234567.00");
-        deposit(1, "basic", "2024-01-01", null, "1000.00");
+        deposit(1, "basic", "2024-01-01", null, "1000.8299999999999");
         withdrawal(10, 1, "100.00", "2024-03-01");
         withdrawal(12, 1, "5.00", "2024-02-01");
         withdrawal(11, 1, "10.00", "2024-02-01");
@@ -105,7 +90,7 @@ class TimeDepositApiIT {
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_JSON)).isTrue();
         assertThat(response.getBody()).isEqualTo(
-                "[{\"id\":1,\"planType\":\"basic\",\"balance\":1000.00,\"openedDate\":\"2024-01-01\",\"lastInterestAppliedDate\":null,\"withdrawals\":[{\"id\":11,\"amount\":10.00,\"date\":\"2024-02-01\"},{\"id\":12,\"amount\":5.00,\"date\":\"2024-02-01\"},{\"id\":10,\"amount\":100.00,\"date\":\"2024-03-01\"}]},"
+                "[{\"id\":1,\"planType\":\"basic\",\"balance\":1000.83,\"openedDate\":\"2024-01-01\",\"lastInterestAppliedDate\":null,\"withdrawals\":[{\"id\":11,\"amount\":10.00,\"date\":\"2024-02-01\"},{\"id\":12,\"amount\":5.00,\"date\":\"2024-02-01\"},{\"id\":10,\"amount\":100.00,\"date\":\"2024-03-01\"}]},"
                         + "{\"id\":2,\"planType\":\"premium\",\"balance\":1234567.00,\"openedDate\":\"2023-06-15\",\"lastInterestAppliedDate\":\"2024-01-31\",\"withdrawals\":[]}]");
     }
 
@@ -123,22 +108,6 @@ class TimeDepositApiIT {
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody()).isEqualTo(expected);
         assertThat(exchange(HttpMethod.GET, LIST).getBody()).isEqualTo(expected);
-    }
-
-    @Test
-    void postTwiceCompounds() {
-        deposit(1, "basic", "2024-01-01", null, "1000.00");
-
-        String first = exchange(HttpMethod.POST, UPDATE + "?asOfDate=2024-02-01").getBody();
-        String second = exchange(HttpMethod.POST, UPDATE + "?asOfDate=2024-02-01").getBody();
-
-        assertThat(first).isEqualTo(
-                "[{\"id\":1,\"planType\":\"basic\",\"balance\":1000.83,\"openedDate\":\"2024-01-01\",\"lastInterestAppliedDate\":\"2024-02-01\",\"withdrawals\":[]}]");
-        assertThat(second).isEqualTo(
-                "[{\"id\":1,\"planType\":\"basic\",\"balance\":1001.66,\"openedDate\":\"2024-01-01\",\"lastInterestAppliedDate\":\"2024-02-01\",\"withdrawals\":[]}]");
-        assertThat(exchange(HttpMethod.GET, LIST).getBody()).isEqualTo(second);
-        assertThat(jdbc.queryForObject("SELECT \"balance\"::text FROM \"timeDeposits\" WHERE \"id\" = 1",
-                String.class)).isEqualTo("1001.6600000000001");
     }
 
     @Test
@@ -170,55 +139,18 @@ class TimeDepositApiIT {
     }
 
     @Test
-    void postWithMalformedAsOfDateReturnsProblemDetailAndChangesNothing() {
-        deposit(1, "basic", "2024-01-01", null, "1000.00");
+    void todayForAPostWithoutDateComesFromAUtcClock() {
+        assertThat(applicationClock.getZone()).isEqualTo(ZoneId.of("UTC"));
+    }
 
+    @Test
+    void postWithMalformedAsOfDateReturns400ProblemDetail() {
         ResponseEntity<String> response = exchange(HttpMethod.POST, UPDATE + "?asOfDate=2024-13-01");
 
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)).isTrue();
-        assertThat((Integer) JsonPath.read(response.getBody(), "$.status")).isEqualTo(400);
-        assertThat((String) JsonPath.read(response.getBody(), "$.title")).isEqualTo("Bad Request");
-        assertThat((String) JsonPath.read(response.getBody(), "$.instance")).isEqualTo("/time-deposits/balance-updates");
-        assertThat(exchange(HttpMethod.GET, LIST).getBody()).isEqualTo(
-                "[{\"id\":1,\"planType\":\"basic\",\"balance\":1000.00,\"openedDate\":\"2024-01-01\",\"lastInterestAppliedDate\":null,\"withdrawals\":[]}]");
     }
 
-    @Test
-    void exposesExactlyTwoBusinessEndpoints() {
-        List<String> endpoints = handlerMapping.getHandlerMethods().entrySet().stream()
-                .filter(e -> isBusinessHandler(e.getValue()))
-                .flatMap(e -> describe(e.getKey()).stream())
-                .collect(Collectors.toList());
-        assertThat(endpoints).containsExactlyInAnyOrder("GET /time-deposits", "POST /time-deposits/balance-updates");
-
-        ResponseEntity<String> apiDocs = exchange(HttpMethod.GET, "/v3/api-docs");
-        assertThat(apiDocs.getStatusCode().value()).isEqualTo(200);
-        Map<String, Object> paths = JsonPath.read(apiDocs.getBody(), "$.paths");
-        assertThat(paths.keySet()).containsExactlyInAnyOrder(LIST, UPDATE);
-        Map<String, Object> listOps = JsonPath.read(apiDocs.getBody(), "$.paths['/time-deposits']");
-        Map<String, Object> updateOps = JsonPath.read(apiDocs.getBody(), "$.paths['/time-deposits/balance-updates']");
-        assertThat(listOps.keySet()).containsExactly("get");
-        assertThat(updateOps.keySet()).containsExactly("post");
-
-        ResponseEntity<String> yaml = exchange(HttpMethod.GET, "/openapi/time-deposits.yaml");
-        assertThat(yaml.getStatusCode().value()).isEqualTo(200);
-        Map<String, Object> doc = new Yaml().load(yaml.getBody());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> yamlPaths = (Map<String, Object>) doc.get("paths");
-        assertThat(yamlPaths.keySet()).containsExactlyInAnyOrder(LIST, UPDATE);
-    }
-
-    private static boolean isBusinessHandler(HandlerMethod handler) {
-        return handler.getBeanType().getPackageName().startsWith("org.ikigaidigital.timedeposit");
-    }
-
-    private static Set<String> describe(RequestMappingInfo info) {
-        return info.getMethodsCondition().getMethods().stream()
-                .flatMap(m -> info.getPathPatternsCondition().getPatternValues().stream()
-                        .map(p -> m.name() + " " + p))
-                .collect(Collectors.toSet());
-    }
 
     @Test
     void swaggerUiServesTheStaticContract() {
@@ -228,12 +160,8 @@ class TimeDepositApiIT {
 
         assertThat(config.getStatusCode().value()).isEqualTo(200);
         assertThat((String) JsonPath.read(config.getBody(), "$.url")).isEqualTo("/openapi/time-deposits.yaml");
-    }
-
-    @Test
-    void wiresTransactionalDecoratorAndUtcClock() {
-        assertThat(context.getBean(UpdateAllBalancesUseCase.class)).isInstanceOf(TransactionalUpdateAllBalances.class);
-        assertThat(context.getBean(GetAllTimeDepositsUseCase.class)).isInstanceOf(TimeDepositService.class);
-        assertThat(context.getBean("clock", Clock.class).getZone()).isEqualTo(ZoneId.of("UTC"));
+        ResponseEntity<String> contract = exchange(HttpMethod.GET, "/openapi/time-deposits.yaml");
+        assertThat(contract.getStatusCode().value()).isEqualTo(200);
+        assertThat(contract.getBody()).contains("operationId: getAllTimeDeposits", "operationId: updateAllBalances");
     }
 }

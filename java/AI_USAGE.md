@@ -97,7 +97,8 @@ full record of the work: what each agent proposed, what the user decided, and ho
 | 9 | `0e9d297` | docs: add run instructions, assumptions and AI usage notes |
 | 10 | `f98076c` | fix: keep exact calculator balances between runs and round only in the API |
 | 11 | `276cafd` | refactor: add Deposit builder and withInterestApplied, share a test data builder |
-| 12 | (this commit) | refactor: remove unnecessary dependencies, Bean Validation and MoneyConversion |
+| 12 | `0c8b164` | refactor: remove unnecessary dependencies, Bean Validation and MoneyConversion |
+| 13 | (this commit) | test: remove tests that duplicate others or test the framework |
 
 ## Decisions made by the human at the gates
 
@@ -124,11 +125,12 @@ overrode some:
 - **Step 10:** store the calculator's exact value (unscaled `NUMERIC`), round only for display in the API; withdrawal amounts stay `NUMERIC(19,2)`.
 - **Step 11:** refactor only: `Deposit.withInterestApplied` and Lombok `@Builder` on the `Deposit` record (null withdrawals become an empty list; no new validation); one shared test fixture `TestDeposits.aDeposit()` with defaults only for fields that do not affect interest; no builders for `Withdrawal`, entities or generated DTOs.
 - **Step 12:** dead-code sweep requested by the user: removed the redundant `spring-boot-starter`, our Bean Validation setup (overriding Step 6; nothing was validated; springdoc still brings `hibernate-validator` transitively), `MoneyConversion` (inlined), the duplicate `UTC` default, and settings that only repeated defaults (Liquibase changelog path, health `show-details`, generator `dateLibrary`, `@AutoConfigureTestDatabase`, DDL-only `precision`/`scale`). No plan file for this step; recorded in `docs/PLAN.md` only.
+- **Step 13:** test sweep requested by the user ("no test just for the sake of it"): 82 → 65 tests. Removed tests of Lombok/Spring, config echoes, a feature the app lacks, duplicates of the 8-chained-runs tests, and, after the user's TODO review, the actuator tests, the endpoint-count change-detector, the no-lock-on-read check, `DepositTest` and the input-not-modified contract test; every remaining expected value unchanged. The user kept the null-plan-type characterization (it documents the original code, whatever the database allows) and a unit-level run-twice test for the service (no mixing of unit and integration coverage). Every original-code case now has a twin through our code with the same input, and every interest literal through our code is backed by an original-code case. A final review caught that removing the original-code mixed-list test lost the only proof that an existing date is overwritten when interest is paid; it was restored.
 
 ## Where the AI was wrong or was corrected
 
 - **Hand calculations were not trusted.** The plan expected `1001.66` for "run twice". Running the
-  original code printed `1001.6600000000001`, and that is the literal in the characterization test.
+  original code printed `1001.6600000000001`; that literal is in the characterization row "result keeps the binary double artifact" and its contract twin.
   Step 3 normalised it to cents at the storage boundary; Step 10 later found that this was wrong (see below). The "student, age 45" case is a
   half-cent tie; it was marked at risk and confirmed by running (`1237653.42`).
 - **Step 1 review:** the old Surefire reported parameterized rows by index, not by name. This was fixed

@@ -21,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -43,8 +42,6 @@ class JpaTimeDepositRepositoryAdapterIT {
     DataSource dataSource;
     @Autowired
     PlatformTransactionManager txManager;
-    @Autowired
-    Environment environment;
 
     @AfterEach
     void cleanUp() {
@@ -96,23 +93,6 @@ class JpaTimeDepositRepositoryAdapterIT {
     }
 
     @Test
-    void schemaComesFromLiquibaseAndHibernateValidatesIt() {
-        List<String> ids = jdbc.queryForList(
-                "SELECT id FROM databasechangelog ORDER BY orderexecuted", String.class);
-
-        assertThat(ids).containsExactly("001-create-time-deposits", "002-create-withdrawals",
-                "003-index-withdrawals-time-deposit-id", "004-balance-numeric-without-scale");
-        List<String> numericColumns = jdbc.queryForList(
-                "SELECT column_name || ':' || coalesce(numeric_precision::text,'-') || ',' "
-                        + "|| coalesce(numeric_scale::text,'-') "
-                        + "FROM information_schema.columns "
-                        + "WHERE table_name IN ('timeDeposits','withdrawals') AND data_type = 'numeric' "
-                        + "ORDER BY table_name, column_name", String.class);
-        assertThat(numericColumns).containsExactly("balance:-,-", "amount:19,2");
-        assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
-    }
-
-    @Test
     void findAllMapsRowsExactly() {
         deposit(2, "premium", "2023-06-15", "2024-01-31", "1234567.00");
         deposit(1, "basic", "2024-01-01", null, "1000.5");
@@ -134,11 +114,6 @@ class JpaTimeDepositRepositoryAdapterIT {
         orderFixture();
 
         assertThat(adapter.findAll()).containsExactlyElementsOf(orderFixtureExpected());
-    }
-
-    @Test
-    void findAllOnEmptyTablesReturnsEmptyList() {
-        assertThat(adapter.findAll()).isEmpty();
     }
 
     @Test
@@ -174,18 +149,13 @@ class JpaTimeDepositRepositoryAdapterIT {
     }
 
     @Test
-    void updateBalancesStoresTheExactValueAndSkipsValueEqualRows() {
+    void updateBalancesStoresTheExactUnroundedValue() {
         deposit(1, "basic", "2024-01-01", null, "1000.83");
-        deposit(2, "premium", "2024-01-01", "2023-12-01", "2000.00");
 
         adapter.updateBalances(List.of(
                 aDeposit().id(1).planType("basic").balance(new BigDecimal("1001.6600000000001"))
                 .openedDate(LocalDate.parse("2024-01-01"))
                 .lastInterestAppliedDate(LocalDate.parse("2024-02-01"))
-                .build(),
-                aDeposit().id(2).planType("premium").balance(new BigDecimal("2000.0"))
-                .openedDate(LocalDate.parse("2024-01-01"))
-                .lastInterestAppliedDate(LocalDate.parse("2023-12-01"))
                 .build()));
         entityManager.flush();
         entityManager.clear();
@@ -194,13 +164,9 @@ class JpaTimeDepositRepositoryAdapterIT {
                 aDeposit().id(1).planType("basic").balance(new BigDecimal("1001.6600000000001"))
                 .openedDate(LocalDate.parse("2024-01-01"))
                 .lastInterestAppliedDate(LocalDate.parse("2024-02-01"))
-                .build(),
-                aDeposit().id(2).planType("premium").balance(new BigDecimal("2000.00"))
-                .openedDate(LocalDate.parse("2024-01-01"))
-                .lastInterestAppliedDate(LocalDate.parse("2023-12-01"))
                 .build());
         assertThat(jdbc.queryForList("SELECT \"balance\"::text FROM \"timeDeposits\" ORDER BY \"id\"",
-                String.class)).containsExactly("1001.6600000000001", "2000.00");
+                String.class)).containsExactly("1001.6600000000001");
     }
 
     @Test
@@ -218,22 +184,6 @@ class JpaTimeDepositRepositoryAdapterIT {
         });
     }
 
-    @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void findAllDoesNotLockRows() {
-        deposit(1, "basic", "2024-01-01", null, "1000.00");
-        withdrawal(10, 1, "100.00", "2024-01-15");
-
-        new TransactionTemplate(txManager).executeWithoutResult(status -> {
-            assertThat(adapter.findAll()).hasSize(1);
-
-            try {
-                assertThat(selectRowNowaitOnSeparateConnection()).isEqualTo(1);
-            } catch (SQLException e) {
-                throw new AssertionError("row unexpectedly locked: " + e.getSQLState(), e);
-            }
-        });
-    }
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
