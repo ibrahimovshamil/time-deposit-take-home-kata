@@ -41,8 +41,8 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
 
 - **Column types and precision.**
   *Unclear:* the brief says Integer, String, Date and Decimal but gives no database types or precision.
-  *Assumed:* PostgreSQL `INTEGER` ids, `VARCHAR(255)` for `planType`, `DATE` for dates, `NUMERIC(19,2)` for `balance` and `amount`.
-  *Why:* 2 decimal places match the calculator's rounding and the single 2-decimal currency; 19 digits leave ample headroom.
+  *Assumed:* PostgreSQL `INTEGER` ids, `VARCHAR(255)` for `planType`, `DATE` for dates, `NUMERIC` without a fixed precision or scale for `balance`, and `NUMERIC(19,2)` for `amount`. The `balance` column was first created as `NUMERIC(19,2)` and is widened by a later Liquibase changeset, so existing databases are migrated in place.
+  *Why:* `balance` stores the calculator's exact result, which can have more than 2 decimal places (see "Money and precision"); `NUMERIC` keeps any decimal exactly and is still a Decimal. Withdrawal amounts are never touched by the calculator, so 2 decimal places match the single 2-decimal currency; 19 digits leave ample headroom.
 
 - **Table and column names.**
   *Unclear:* the brief names tables and columns in camelCase (`timeDeposits.planType`), which PostgreSQL would fold to lower case unless quoted.
@@ -62,9 +62,9 @@ where the brief and `TimeDepositCalculator` disagree, the code wins.
 ## Money and precision
 
 - **Converting between decimal balances and the calculator's `double`.**
-  *Unclear:* the brief stores balances as Decimal, but the existing calculator works in `double`, and the brief does not say how to convert.
-  *Assumed:* a balance enters the calculator as `BigDecimal.doubleValue()`. The result comes back as `BigDecimal.valueOf(double).setScale(2, HALF_UP)`, so every balance the service returns has exactly 2 decimal places.
-  *Why:* the calculator's arithmetic is untouched (same double in, same double out), so results are preserved. Only the last conversion removes binary-fraction noise: for example the calculator's `1001.6600000000001` is kept as `1001.66`. Balances with up to 15 significant digits (below 10^13 with cents) convert exactly in both directions.
+  *Unclear:* the brief stores balances as Decimal, but the existing calculator works in `double`, and the brief does not say how to convert or where to round.
+  *Assumed:* a balance enters the calculator as `BigDecimal.doubleValue()` and comes back as `BigDecimal.valueOf(double)`, without rounding. The service and the database keep exactly the calculator's result (for example `1001.6600000000001`), and the next run starts from that same `double`. Only the API rounds `balance` to 2 decimal places (half up) when it writes JSON, so it shows `1001.66`.
+  *Why:* in production the calculator carries its unrounded `double` balance from run to run; it rounds only the interest. Rounding the stored balance to cents gave the same result for a single run but drifted over chained runs: in a simulation of 12 monthly runs for start balances 0.01 to 20000.00 at 1%, 3% and 5%, 29,167 of 10,285,740 results differed by one cent (first case: basic 17.93, eighth run, calculator `18.02000000000001`, cent-rounded storage `18.01`). `BigDecimal.valueOf` uses the shortest decimal that converts back to the same `double`, so the round trip is exact and the same simulation shows no differences. The binary noise is far below a cent (each run adds at most half a unit in the last place, under 1.2·10^-7 for balances below 10^9), so rounding for display always shows the correct cent.
 
 - **Single currency.**
   *Unclear:* the brief says a single currency is assumed, but not which one or how many decimal places it has.

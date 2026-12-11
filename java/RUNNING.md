@@ -16,8 +16,8 @@ how AI was used is in [AI_USAGE.md](AI_USAGE.md).
 
 | Command | What it runs | Docker |
 |---|---|---|
-| `./mvnw -q test` | 52 unit tests (Surefire): calculator characterization, interest contract, service, ArchUnit | no |
-| `./mvnw verify` | the unit tests, then 23 integration tests (Failsafe) against PostgreSQL 16 in Testcontainers; builds `target/time-deposit-kata-1.0-SNAPSHOT.jar` | yes |
+| `./mvnw -q test` | 54 unit tests (Surefire): calculator characterization, interest contract, service, ArchUnit | no |
+| `./mvnw verify` | the unit tests, then 25 integration tests (Failsafe) against PostgreSQL 16 in Testcontainers; builds `target/time-deposit-kata-1.0-SNAPSHOT.jar` | yes |
 
 The REST interface (`TimeDepositsApi`) and its DTOs are generated during the build from
 `src/main/resources/openapi/time-deposits.yaml` into `target/generated-sources/openapi`. Change the
@@ -42,6 +42,8 @@ volume `pgdata`, so interest already paid survives `docker compose down`. To sta
 docker compose down -v
 docker compose up --build
 ```
+
+Starting a newer version on an existing volume applies any new schema changesets in place (for example changeset 004, which widens `balance` to `NUMERIC`).
 
 ### B. Local JVM with a throwaway PostgreSQL (Testcontainers)
 
@@ -101,6 +103,16 @@ After that, step 3 (no date, any day from 2025 on) changes deposit 5 to **1000.8
 `lastInterestAppliedDate` = today. Deposits 1 and 3 earn another month. Deposits 2, 4 and 6 stay the
 same (deposit 2 is now older than 365 days). Running step 3 again changes deposit 5 to **1001.66**.
 
+The API rounds `balance` to 2 decimal places. The database keeps the calculator's exact result: after
+the two POSTs without a date above, the API shows deposit 5 as `1001.66`, while its `"balance"` column
+holds `1001.6600000000001`. The next run starts from that exact value, as the original calculator does
+with its `double`; storing cents instead would drift by a cent over some chains of runs (see
+[ASSUMPTIONS.md](ASSUMPTIONS.md), "Money and precision"). With docker-compose:
+
+```
+docker compose exec postgres psql -U timedeposit -d timedeposit -c 'SELECT "id", "balance" FROM "timeDeposits" ORDER BY "id"'
+```
+
 ## The same with curl
 
 ```
@@ -158,7 +170,7 @@ src/main/java/org/ikigaidigital/
     application/port/in/       GetAllTimeDepositsUseCase, UpdateAllBalancesUseCase
     application/port/out/      TimeDepositRepository
     application/service/       TimeDepositService (plain Java, no Spring)
-    adapter/in/web/            TimeDepositController (implements the generated TimeDepositsApi), mapper
+    adapter/in/web/            TimeDepositController (implements the generated TimeDepositsApi), mapper (rounds `balance` to 2 decimals for JSON)
     adapter/out/persistence/   JPA entities, Spring Data repository, JpaTimeDepositRepositoryAdapter
     config/                    BeanConfig (wiring), TransactionalUpdateAllBalances, WebConfig
 src/main/resources/
@@ -170,7 +182,7 @@ What happens on `POST /time-deposits/balance-updates`:
 controller (uses today from the `Clock` if there is no date) → `TransactionalUpdateAllBalances` (one
 transaction) → `TimeDepositService` → repository `findAllForUpdate` (deposit rows locked) →
 `InterestCalculator` (`LegacyInterestCalculator` → frozen `TimeDepositCalculator`) → repository
-`updateBalances` (only `balance` and `lastInterestAppliedDate`) → commit → response.
+`updateBalances` (only `balance` and `lastInterestAppliedDate`) → commit → response (balances rounded to 2 decimals).
 
 ArchUnit (`HexagonalArchitectureTest`) enforces three rules: `domain` uses no Spring/JPA and no outer
 layer; `application` uses no Spring/JPA, adapters or legacy classes; the adapters do not depend on
@@ -201,10 +213,11 @@ InterestCalculator interestCalculator() {
 
 Rules for any new implementation:
 1. Put it in `domain/interest`, in plain Java (ArchUnit fails the build on Spring/JPA imports).
-2. Keep the port's contract: a new list with the same size and order; the input is not modified; every
-   balance has scale 2; `id`, `planType`, `openedDate` and `withdrawals` are passed through unchanged.
+2. Keep the port's contract: a new list with the same size and order; the input is not modified;
+   balances are returned exactly as calculated, not rounded to cents (the next run starts from them; only
+   the web adapter rounds, for display); `id`, `planType`, `openedDate` and `withdrawals` are passed through unchanged.
 3. If it computes interest for existing plans, add a test `class XTest extends InterestCalculatorContract`.
-   The 22 inherited cases are literal values from the legacy calculator and must pass unchanged.
+   The 23 inherited cases are literal values from the legacy calculator and must pass unchanged.
    Write new rules as new literal-value tests; never repeat the formula in a test.
 4. `InterestCalculatorContract` is shared: `LegacyInterestCalculatorTest` runs the same cases, so never
    edit an expected value in it. A deliberate change of results (for example withdrawal-aware interest)
@@ -218,13 +231,13 @@ Rules for any new implementation:
 
 | Test | Count | What it pins |
 |---|---|---|
-| `TimeDepositCalculatorTest` | 20 | the frozen calculator on raw `double`s: plan rules, age limits, rounding quirks, "run twice pays twice", null plan type; every expected value is a literal printed by one run of the original code |
-| `LegacyInterestCalculatorTest` (extends `InterestCalculatorContract`) | 22 | the same cases through the port as `BigDecimal`, plus order, withdrawals, input not modified |
+| `TimeDepositCalculatorTest` | 21 | the frozen calculator on raw `double`s: plan rules, age limits, rounding quirks, "run twice pays twice", null plan type, 8 chained runs; every expected value is a literal printed by one run of the original code |
+| `LegacyInterestCalculatorTest` (extends `InterestCalculatorContract`) | 23 | the same cases through the port as `BigDecimal.valueOf` of the calculator's `double` (not rounded), plus order, withdrawals, input not modified, 8 chained runs |
 | `DepositTest` | 1 | the withdrawals list is copied defensively |
 | `TimeDepositServiceTest` | 6 | use cases with an in-memory repository and the real legacy calculator |
 | `HexagonalArchitectureTest` | 3 | ArchUnit layer rules |
-| `JpaTimeDepositRepositoryAdapterIT` | 9 | schema from Liquibase, exact mapping and ordering, only balance/date written, row lock proven |
-| `TimeDepositApiIT` | 8 | HTTP end to end: whole JSON bodies, default date from a fixed `Clock`, 400 problem+json, exactly two endpoints, Swagger UI |
+| `JpaTimeDepositRepositoryAdapterIT` | 10 | schema from Liquibase, exact mapping and ordering, only balance/date written, row lock proven, exact unrounded balance stored |
+| `TimeDepositApiIT` | 9 | HTTP end to end: whole JSON bodies, default date from a fixed `Clock`, 400 problem+json, exactly two endpoints, Swagger UI, balance shown in cents while the database keeps the exact value, 8 chained POSTs |
 | `SeedDataIT` | 3 | seed contents, changelog order, identity sequences continue after the seed |
 | `HealthEndpointIT` | 3 | health `UP`, only health exposed, database check `UP` |
 

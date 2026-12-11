@@ -18,21 +18,35 @@ public class LegacyInterestCalculator implements InterestCalculator {
 
     @Override
     public List<Deposit> applyMonthlyInterest(List<Deposit> deposits, LocalDate asOf) {
+        List<TimeDeposit> legacy = toLegacy(deposits);
+        calculator.updateBalance(legacy, asOf);
+        return toDeposits(deposits, legacy);
+    }
+
+    private static List<TimeDeposit> toLegacy(List<Deposit> deposits) {
         List<TimeDeposit> legacy = new ArrayList<>(deposits.size());
         for (int i = 0; i < deposits.size(); i++) {
             Deposit d = deposits.get(i);
-            legacy.add(new TimeDeposit(i, d.planType(), MoneyConversion.toDouble(d.balance()),
-                    d.openedDate(), d.lastInterestAppliedDate()));
+            legacy.add(new TimeDeposit(i,
+                    d.planType(),
+                    MoneyConversion.toDouble(d.balance()),
+                    d.openedDate(),
+                    d.lastInterestAppliedDate()));
         }
+        return legacy;
+    }
 
-        calculator.updateBalance(legacy, asOf);
-
+    private static List<Deposit> toDeposits(List<Deposit> deposits, List<TimeDeposit> legacy) {
         List<Deposit> result = new ArrayList<>(deposits.size());
         for (int i = 0; i < deposits.size(); i++) {
             Deposit d = deposits.get(i);
             TimeDeposit t = legacy.get(i);
-            result.add(new Deposit(d.id(), d.planType(), MoneyConversion.toMoney(t.getBalance()),
-                    d.openedDate(), t.getLastInterestAppliedDate(), d.withdrawals()));
+            result.add(new Deposit(d.id(),
+                    d.planType(),
+                    MoneyConversion.toDecimal(t.getBalance()),
+                    d.openedDate(),
+                    t.getLastInterestAppliedDate(),
+                    d.withdrawals()));
         }
         return List.copyOf(result);
     }

@@ -58,7 +58,8 @@ class SeedDataIT {
         assertThat(jdbc.queryForList(
                 "SELECT id FROM databasechangelog ORDER BY orderexecuted", String.class))
                 .containsExactly("001-create-time-deposits", "002-create-withdrawals",
-                        "003-index-withdrawals-time-deposit-id", "100-seed-time-deposits");
+                        "003-index-withdrawals-time-deposit-id", "004-balance-numeric-without-scale",
+                        "100-seed-time-deposits");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package org.ikigaidigital.timedeposit.adapter.in.web;
 
+import java.math.RoundingMode;
 import java.util.List;
 import org.ikigaidigital.timedeposit.adapter.in.web.model.TimeDepositDto;
 import org.ikigaidigital.timedeposit.adapter.in.web.model.WithdrawalDto;
@@ -19,7 +20,7 @@ final class TimeDepositWebMapper {
         return new TimeDepositDto()
                 .id(deposit.id())
                 .planType(deposit.planType())
-                .balance(deposit.balance())
+                .balance(deposit.balance().setScale(2, RoundingMode.HALF_UP))
                 .openedDate(deposit.openedDate())
                 .lastInterestAppliedDate(deposit.lastInterestAppliedDate())
                 .withdrawals(deposit.withdrawals().stream().map(TimeDepositWebMapper::toDto).toList());

@@ -137,6 +137,23 @@ class TimeDepositApiIT {
         assertThat(second).isEqualTo(
                 "[{\"id\":1,\"planType\":\"basic\",\"balance\":1001.66,\"openedDate\":\"2024-01-01\",\"lastInterestAppliedDate\":\"2024-02-01\",\"withdrawals\":[]}]");
         assertThat(exchange(HttpMethod.GET, LIST).getBody()).isEqualTo(second);
+        assertThat(jdbc.queryForObject("SELECT \"balance\"::text FROM \"timeDeposits\" WHERE \"id\" = 1",
+                String.class)).isEqualTo("1001.6600000000001");
+    }
+
+    @Test
+    void chainedPostsCarryTheExactBalanceAndShowCents() {
+        deposit(1, "basic", "2024-01-01", null, "17.93");
+
+        String eighth = null;
+        for (int run = 0; run < 8; run++) {
+            eighth = exchange(HttpMethod.POST, UPDATE + "?asOfDate=2024-02-01").getBody();
+        }
+
+        assertThat(eighth).isEqualTo(
+                "[{\"id\":1,\"planType\":\"basic\",\"balance\":18.02,\"openedDate\":\"2024-01-01\",\"lastInterestAppliedDate\":\"2024-02-01\",\"withdrawals\":[]}]");
+        assertThat(jdbc.queryForObject("SELECT \"balance\"::text FROM \"timeDeposits\" WHERE \"id\" = 1",
+                String.class)).isEqualTo("18.02000000000001");
     }
 
     @Test

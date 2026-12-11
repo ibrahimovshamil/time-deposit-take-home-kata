@@ -31,7 +31,7 @@ class TimeDepositEntity {
     @Column(name = "lastInterestAppliedDate")
     private LocalDate lastInterestAppliedDate;
 
-    @Column(name = "balance", nullable = false, precision = 19, scale = 2)
+    @Column(name = "balance", nullable = false)
     private BigDecimal balance;
 
     @OneToMany(mappedBy = "timeDeposit")

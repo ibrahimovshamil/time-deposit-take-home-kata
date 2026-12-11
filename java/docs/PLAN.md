@@ -22,6 +22,7 @@ implementation wraps the legacy calculator — that port is the extension point 
 | Q7 | Schema migration tool? | **Liquibase.** Formatted-SQL changelogs so quoted camelCase identifiers stay under our control; seed data in a changeset with `context:seed`. |
 | Q8 | Withdrawal order in the response? | **`date ASC, id ASC`** (`@OrderBy("date ASC, id ASC")`). |
 | Q9 | Mock-based controller test (`@WebMvcTest`)? | **No.** Web behaviour (response fields, default date via a fixed `Clock`, 400 on a bad date) is tested in `TimeDepositApiIT` only, to avoid duplicate tests. Unit tests stay for logic (calculator, wrapper, service with a fake repository) and ArchUnit. |
+| Q10 | Where are balances rounded to cents? | **Only in the API.** The web mapper uses `setScale(2, HALF_UP)`. The domain and the DB keep `BigDecimal.valueOf(calculator double)` with no rounding. `"timeDeposits"."balance"` becomes `NUMERIC` with no fixed scale (changeset 004). `"withdrawals"."amount"` stays `NUMERIC(19,2)`. (Changed after Step 9: rounding at storage drifted by one cent over chained runs.) |
 
 ## Behaviour to preserve
 
@@ -46,8 +47,8 @@ Each step adds the lines it introduces. (G = gap in the brief; labels are for th
 - **G1 "Today":** injected `java.time.Clock`, zone from `app.time-zone`, default `UTC`.
 - **G2 Date parameter:** query param `asOfDate`, ISO `yyyy-MM-dd`; malformed → 400 `application/problem+json`.
 - **G3 Method/path:** `GET /time-deposits`; `POST /time-deposits/balance-updates` (POST because the call is not idempotent).
-- **G4 Decimal precision:** `NUMERIC(19,2)`.
-- **G5 double ↔ BigDecimal:** into the calculator `BigDecimal.doubleValue()`; back out `BigDecimal.valueOf(d).setScale(2, HALF_UP)`, removing binary-fraction artifacts (e.g. `1001.6600000000001` → `1001.66`). Calculator output itself is unchanged; only storage normalises it.
+- **G4 Decimal precision:** `NUMERIC(19,2)`. *(superseded by Step 10: `balance` is `NUMERIC` without scale)*
+- **G5 double ↔ BigDecimal:** into the calculator `BigDecimal.doubleValue()`; back out `BigDecimal.valueOf(d).setScale(2, HALF_UP)`, removing binary-fraction artifacts (e.g. `1001.6600000000001` → `1001.66`). Calculator output itself is unchanged; only storage normalises it. *(superseded by Step 10: back out as `BigDecimal.valueOf(d)` with no setScale; only the web adapter rounds)*
 - **G6 Naming:** quoted identifiers matching the brief exactly.
 - **G7 Withdrawals in response:** array of `{id, amount, date}`, ordered by `date`, then `id`.
 - **G8 Deposit order:** by `id` ascending; no pagination ("all").
@@ -58,7 +59,7 @@ Each step adds the lines it introduces. (G = gap in the brief; labels are for th
 - **G13 Security:** none; out of scope.
 - **G14 Scale:** all deposits processed in memory in one transaction; chunking is a future change.
 - **G15 Withdrawals:** do not reduce the balance (code ignores them).
-- **G16 Single currency:** no currency column or code; balances, interest and withdrawals are all in the bank's one currency with 2 minor units (cents), matching the calculator's 2-dp rounding and `NUMERIC(19,2)`. No FX conversion.
+- **G16 Single currency:** no currency column or code; balances, interest and withdrawals are all in the bank's one currency with 2 minor units (cents), matching the calculator's 2-dp rounding and `NUMERIC(19,2)`. No FX conversion. *(balance: superseded by Step 10 — stored as `NUMERIC` without scale with the calculator's exact value; cents only for display in the API.)*
 
 ## Architecture
 
@@ -75,7 +76,7 @@ org.ikigaidigital.timedeposit
   domain.interest         InterestCalculator (port): List<Deposit> applyMonthlyInterest(List<Deposit>, LocalDate asOf)
                           LegacyInterestCalculator – Deposit → legacy TimeDeposit (same order), calls frozen
                                                      calculator, maps back by index, keeps withdrawals
-                          MoneyConversion: toDouble(BigDecimal), toMoney(double)   (G5)
+                          MoneyConversion: toDouble(BigDecimal), toDecimal(double)   (G5)
   application.port.in     GetAllTimeDepositsUseCase, UpdateAllBalancesUseCase (updateAll(LocalDate asOf))
   application.port.out    TimeDepositRepository: findAll(), findAllForUpdate(), updateBalances(List<Deposit>)
   application.service     TimeDepositService (plain Java, implements both use cases)
@@ -151,9 +152,9 @@ Each step = one atomic Conventional Commit, green on its own, and adds its own `
 - **Goal:** `Deposit`, `Withdrawal`, `InterestCalculator` port, `MoneyConversion`, `LegacyInterestCalculator`, ArchUnit domain rules.
 - **Files:** `domain/model/*`, `domain/interest/{InterestCalculator,LegacyInterestCalculator,MoneyConversion}.java`, ArchUnit in `pom.xml`; create `ASSUMPTIONS.md` (intro + section headers, with G5, G15, G16 filled in); tests `domain/interest/InterestCalculatorContract.java` (abstract, literal cases — reusable by any future implementation), `LegacyInterestCalculatorTest extends InterestCalculatorContract`, `architecture/HexagonalArchitectureTest.java`.
 - **Tests first:**
-  - Contract: key Step 1 cases as `BigDecimal` (basic 1234567.00 → `new BigDecimal("1235595.81")`, date 2024-02-15; premium age 45 unchanged; student 1.00 → `1.00` with date set; student 6.00 → `6.01`; −1200.00 → `-1201.00`, date null; `"Basic"`/`"gold"` unchanged).
+  - Contract: key Step 1 cases as `BigDecimal` (basic 1234567.00 → `new BigDecimal("1235595.81")`, date 2024-02-15; premium age 45 unchanged; student 1.00 → `1.00` with date set; student 6.00 → `6.01`; −1200.00 → `-1201.00`, date null; `"Basic"`/`"gold"` unchanged). *(Step 10: expected values became `BigDecimal.valueOf` of the legacy double, e.g. `1.0`, `-1201.0`.)*
   - Order and withdrawals preserved; input list not mutated.
-  - Binary-artifact normalisation: basic 1000.83, age 31 → legacy double `1001.6600000000001`, asserted as `new BigDecimal("1001.66")`.
+  - Binary-artifact normalisation: basic 1000.83, age 31 → legacy double `1001.6600000000001`, asserted as `new BigDecimal("1001.66")`. *(Superseded by Step 10: asserted as `new BigDecimal("1001.6600000000001")`; only the API rounds.)*
   - ArchUnit: domain has no Spring/JPA dependencies.
 - **Commit:** `feat: add domain model and InterestCalculator port wrapping the legacy calculator`
 - **Done when:** unit tests green; legacy files unchanged.
@@ -161,7 +162,7 @@ Each step = one atomic Conventional Commit, green on its own, and adds its own `
 ### Step 4 — Application layer
 - **Goal:** inbound ports, outbound `TimeDepositRepository` port, `TimeDepositService`.
 - **Files:** `application/port/in/*`, `application/port/out/*`, `application/service/TimeDepositService.java`; test `TimeDepositServiceTest.java` (in-memory fake repo + legacy calculator); ArchUnit application rule.
-- **Tests first:** `getAll` returns deposits in id order; `updateAll(2024-02-01)` on basic 1000.00 opened 2024-01-01 stores and returns `1000.83`, date 2024-02-01; twice → `1001.66`; `"gold"` unchanged; withdrawals untouched.
+- **Tests first:** `getAll` returns deposits in id order; `updateAll(2024-02-01)` on basic 1000.00 opened 2024-01-01 stores and returns `1000.83`, date 2024-02-01; twice → `1001.66`; `"gold"` unchanged; withdrawals untouched. *(Step 10: twice → `1001.6600000000001`, gold → `1000.0`.)*
 - **Commit:** `feat: add time deposit use cases and application service`
 - **Done when:** unit tests green.
 
@@ -209,6 +210,13 @@ Each step = one atomic Conventional Commit, green on its own, and adds its own `
 - **Tests first:** none (docs only); full build stays green.
 - **Commit:** `docs: add run instructions, assumptions and AI usage notes`
 - **Done when:** a fresh clone can follow `RUNNING.md` to call both endpoints via Swagger UI.
+
+### Step 10 — Keep exact calculator balances between runs (post-plan fix)
+- **Goal:** the original calculator rounds only the interest and carries its unrounded `double` balance from run to run. Our storage rounded the balance to cents, so chained runs drifted by one cent (simulation: 29,167 of 10,285,740 chained results; first case basic 17.93, run 8: 18.02000000000001 vs 18.01). Carry the exact value (`BigDecimal.valueOf(double)`) through the domain and the DB (`NUMERIC` without scale), and round to 2 decimals only in the JSON response. Withdrawal amounts are unchanged.
+- **Files:** `MoneyConversion` (`toDecimal`, no setScale), `LegacyInterestCalculator` (extract `toLegacy`/`toDeposits`, no TODO comments), `InterestCalculator` Javadoc, `TimeDepositWebMapper` (round balance), `TimeDepositEntity` (no precision/scale on balance), new `db/changelog/changes/004-balance-numeric-without-scale.sql` included before the seed, OpenAPI `balance` description; tests: `TimeDepositCalculatorTest`, `InterestCalculatorContract`, `TimeDepositServiceTest`, `JpaTimeDepositRepositoryAdapterIT`, `TimeDepositApiIT`, `SeedDataIT`; docs: `ASSUMPTIONS.md`, `RUNNING.md`, `AI_USAGE.md`, this plan.
+- **Tests first:** the contract expects `BigDecimal.valueOf(legacy double)` (e.g. `1000.0`, `1001.6600000000001`); 8 chained runs on basic 17.93 → `18.02000000000001` (port), JSON `18.02` with DB `18.02000000000001` (HTTP); persistence round trip of `1001.6600000000001`; changeset 004 in the changelog order.
+- **Commit:** `fix: keep exact calculator balances between runs and round only in the API`
+- **Done when:** `./mvnw verify` green (Surefire 54, Failsafe 25); legacy files unchanged; docker-compose shows cents in the API and exact values in `psql`, also on an existing volume.
 
 ## Verification
 

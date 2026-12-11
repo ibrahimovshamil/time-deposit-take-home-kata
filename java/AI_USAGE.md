@@ -81,7 +81,7 @@ Local files (`.claude/settings.local.json`, `.claude/tmp/`) are git-ignored.
    Nothing is pushed by an agent.
 8. The commit hash and review notes are appended to the design file ("Wrap-up").
 
-The plan and the nine design files ([docs/PLAN.md](docs/PLAN.md), [docs/steps/](docs/steps/)) are the
+The plan and the ten design files ([docs/PLAN.md](docs/PLAN.md), [docs/steps/](docs/steps/)) are the
 full record of the work: what each agent proposed, what the user decided, and how each step ended.
 
 | Step | Commit | Message |
@@ -94,7 +94,8 @@ full record of the work: what each agent proposed, what the user decided, and ho
 | 6 | `461f201` | feat: add contract-first REST API wired end-to-end with integration test |
 | 7 | `ba37314` | feat: add seed data and local run with Testcontainers |
 | 8 | `c20d992` | build: add Actuator health, Dockerfile and docker-compose for local run |
-| 9 | (this commit) | docs: add run instructions, assumptions and AI usage notes |
+| 9 | `0e9d297` | docs: add run instructions, assumptions and AI usage notes |
+| 10 | (this commit) | fix: keep exact calculator balances between runs and round only in the API |
 
 ## Decisions made by the human at the gates
 
@@ -118,12 +119,13 @@ overrode some:
   JSON assertions; `@Primary` transactional decorator.
 - **Step 7:** seed loads by default; no POST in the seed test.
 - **Step 8:** *overrode the recommendation*: named Postgres volume, so data survives `docker compose down`.
+- **Step 10:** store the calculator's exact value (unscaled `NUMERIC`), round only for display in the API; withdrawal amounts stay `NUMERIC(19,2)`.
 
 ## Where the AI was wrong or was corrected
 
 - **Hand calculations were not trusted.** The plan expected `1001.66` for "run twice". Running the
   original code printed `1001.6600000000001`, and that is the literal in the characterization test.
-  Normalising to cents happens only at the storage boundary (Step 3). The "student, age 45" case is a
+  Step 3 normalised it to cents at the storage boundary; Step 10 later found that this was wrong (see below). The "student, age 45" case is a
   half-cent tie; it was marked at risk and confirmed by running (`1237653.42`).
 - **Step 1 review:** the old Surefire reported parameterized rows by index, not by name. This was fixed
   in Step 2's build.
@@ -136,6 +138,14 @@ overrode some:
   `PESSIMISTIC_WRITE` as `FOR NO KEY UPDATE`, and the wording was fixed. The OpenAPI generator also put
   `application/problem+json` on the 200 response; the contract was changed so that the 200 response
   produces only `application/json`.
+- **Cents between runs (found by the user, Step 10).** The plan rounded every balance to cents before
+  storing it (`setScale(2)`, `NUMERIC(19,2)`), assuming this only removed binary noise. Single runs
+  matched and every test passed, but the original calculator carries its unrounded `double` balance from
+  run to run. The user questioned the rounding; a simulation of 12 chained monthly runs (start balances
+  0.01 to 20000.00 in steps of 0.07, at 1%, 3% and 5%) found 29,167 one-cent differences in 10,285,740
+  results (first: basic 17.93, run 8: original `18.02000000000001`, ours `18.01`). Step 10 stores the
+  exact value (`NUMERIC` without scale) and rounds only in the API; the same simulation then shows no
+  differences. Tests now chain 8 runs through the port and through HTTP.
 
 ## How the output was checked
 

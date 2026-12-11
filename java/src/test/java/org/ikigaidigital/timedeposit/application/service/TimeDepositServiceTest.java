@@ -61,7 +61,7 @@ class TimeDepositServiceTest {
         service.updateAll(asOf);
         List<Deposit> second = service.updateAll(asOf);
 
-        Deposit expected = new Deposit(1, "basic", new BigDecimal("1001.66"), OPENED, asOf, List.of());
+        Deposit expected = new Deposit(1, "basic", new BigDecimal("1001.6600000000001"), OPENED, asOf, List.of());
         assertThat(second).containsExactly(expected);
         assertThat(repo.stored()).containsExactly(expected);
         assertThat(repo.updateBalancesCalls).hasSize(2);
@@ -78,7 +78,7 @@ class TimeDepositServiceTest {
 
         List<Deposit> expected = List.of(
                 new Deposit(1, "basic", new BigDecimal("1000.83"), OPENED, asOf, List.of()),
-                new Deposit(2, "gold", new BigDecimal("1000.00"), OPENED, null, List.of()),
+                new Deposit(2, "gold", new BigDecimal("1000.0"), OPENED, null, List.of()),
                 new Deposit(3, "basic", new BigDecimal("1235595.81"), OPENED, asOf, List.of()));
 
         assertThat(serviceOver(repo).updateAll(asOf)).containsExactlyElementsOf(expected);

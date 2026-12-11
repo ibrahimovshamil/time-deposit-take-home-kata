@@ -3,5 +3,8 @@ databaseChangeLog:
       file: changes/001-create-time-deposits-and-withdrawals.sql
       relativeToChangelogFile: true
   - include:
+      file: changes/004-balance-numeric-without-scale.sql
+      relativeToChangelogFile: true
+  - include:
       file: seed/100-seed-time-deposits.sql
       relativeToChangelogFile: true

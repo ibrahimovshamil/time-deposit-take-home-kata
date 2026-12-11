@@ -74,6 +74,25 @@ class TimeDepositCalculatorTest {
     }
 
     @Test
+    void chainedRunsCarryTheUnroundedDoubleBalance() {
+        TimeDeposit d = deposit("basic", 17.93, OPENED);
+        List<TimeDeposit> list = new ArrayList<>();
+        list.add(d);
+        TimeDepositCalculator calculator = new TimeDepositCalculator();
+        List<Double> balances = new ArrayList<>();
+
+        for (int run = 0; run < 8; run++) {
+            calculator.updateBalance(list, LocalDate.of(2024, 2, 1));
+            balances.add(d.getBalance());
+        }
+
+        assertThat(balances).containsExactly(17.94, 17.950000000000003, 17.960000000000004,
+                17.970000000000006, 17.980000000000008, 17.99000000000001, 18.00000000000001,
+                18.02000000000001);
+        assertThat(d.getLastInterestAppliedDate()).isEqualTo(LocalDate.of(2024, 2, 1));
+    }
+
+    @Test
     void mixedListEachDepositIndependent() {
         List<TimeDeposit> list = new ArrayList<>();
         list.add(new TimeDeposit(1, "basic", 1234567.00, OPENED));

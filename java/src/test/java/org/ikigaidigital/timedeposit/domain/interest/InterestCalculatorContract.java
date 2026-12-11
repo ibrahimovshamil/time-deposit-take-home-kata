@@ -26,21 +26,21 @@ public abstract class InterestCalculatorContract {
     @CsvSource(nullValues = "null", textBlock = """
             basic at age 45,                                  basic,   1234567.00, 2024-01-01, null,       2024-02-15, 1235595.81, 2024-02-15
             student at age 45,                                student, 1234567.00, 2024-01-01, null,       2024-02-15, 1237653.42, 2024-02-15
-            premium at age 45 earns nothing,                  premium, 1234567.00, 2024-01-01, null,       2024-02-15, 1234567.00, null
+            premium at age 45 earns nothing,                  premium, 1234567.00, 2024-01-01, null,       2024-02-15, 1234567.0,  null
             premium at age 46,                                premium, 1234567.00, 2024-01-01, null,       2024-02-16, 1239711.03, 2024-02-16
-            basic at age 30 earns nothing,                    basic,   1000.00,    2024-01-01, null,       2024-01-31, 1000.00,    null
+            basic at age 30 earns nothing,                    basic,   1000.00,    2024-01-01, null,       2024-01-31, 1000.0,     null
             basic at age 31,                                  basic,   1000.00,    2024-01-01, null,       2024-02-01, 1000.83,    2024-02-01
-            student at age 365,                               student, 1000.00,    2024-01-01, null,       2024-12-31, 1002.50,    2024-12-31
-            student at age 366 earns nothing,                 student, 1000.00,    2024-01-01, null,       2025-01-01, 1000.00,    null
-            plan type is case sensitive,                      Basic,   1000.00,    2024-01-01, null,       2024-04-10, 1000.00,    null
-            unknown plan earns nothing,                       gold,    1000.00,    2024-01-01, null,       2024-04-10, 1000.00,    null
-            interest rounding to zero still sets date,        student, 1.00,       2024-01-01, null,       2024-02-01, 1.00,       2024-02-01
+            student at age 365,                               student, 1000.00,    2024-01-01, null,       2024-12-31, 1002.5,     2024-12-31
+            student at age 366 earns nothing,                 student, 1000.00,    2024-01-01, null,       2025-01-01, 1000.0,     null
+            plan type is case sensitive,                      Basic,   1000.00,    2024-01-01, null,       2024-04-10, 1000.0,     null
+            unknown plan earns nothing,                       gold,    1000.00,    2024-01-01, null,       2024-04-10, 1000.0,     null
+            interest rounding to zero still sets date,        student, 1.00,       2024-01-01, null,       2024-02-01, 1.0,        2024-02-01
             half cent rounds down because of binary double,   student, 6.00,       2024-01-01, null,       2024-02-01, 6.01,       2024-02-01
-            zero balance earns nothing,                       basic,   0.00,       2024-01-01, null,       2024-02-01, 0.00,       null
-            negative balance gets negative interest,          basic,   -1200.00,   2024-01-01, null,       2024-02-01, -1201.00,   null
-            opened after as-of earns nothing,                 basic,   1000.00,    2024-03-01, null,       2024-02-01, 1000.00,    null
-            existing date kept when no interest,              basic,   1000.00,    2024-01-01, 2023-12-01, 2024-01-11, 1000.00,    2023-12-01
-            binary artifact normalised to cents,              basic,   1000.83,    2024-01-01, null,       2024-02-01, 1001.66,    2024-02-01
+            zero balance earns nothing,                       basic,   0.00,       2024-01-01, null,       2024-02-01, 0.0,        null
+            negative balance gets negative interest,          basic,   -1200.00,   2024-01-01, null,       2024-02-01, -1201.0,    null
+            opened after as-of earns nothing,                 basic,   1000.00,    2024-03-01, null,       2024-02-01, 1000.0,     null
+            existing date kept when no interest,              basic,   1000.00,    2024-01-01, 2023-12-01, 2024-01-11, 1000.0,     2023-12-01
+            binary artifact kept exactly,                  basic,   1000.83,    2024-01-01, null,       2024-02-01, 1001.6600000000001, 2024-02-01
             """)
     void singleDepositCases(String description, String planType, BigDecimal balance, LocalDate openedDate,
                             LocalDate priorDate, LocalDate asOfDate, BigDecimal expectedBalance,
@@ -67,9 +67,9 @@ public abstract class InterestCalculatorContract {
 
         assertThat(result).containsExactly(
                 new Deposit(5, "basic", new BigDecimal("1235595.81"), OPENED, asOf, List.of()),
-                new Deposit(4, "premium", new BigDecimal("1234567.00"), OPENED, null, List.of()),
-                new Deposit(3, "student", new BigDecimal("1002.50"), OPENED, asOf, List.of()),
-                new Deposit(2, "gold", new BigDecimal("1000.00"), OPENED, null, List.of()),
+                new Deposit(4, "premium", new BigDecimal("1234567.0"), OPENED, null, List.of()),
+                new Deposit(3, "student", new BigDecimal("1002.5"), OPENED, asOf, List.of()),
+                new Deposit(2, "gold", new BigDecimal("1000.0"), OPENED, null, List.of()),
                 new Deposit(1, "basic", new BigDecimal("1000.83"), OPENED, asOf, List.of()));
     }
 
@@ -116,6 +116,25 @@ public abstract class InterestCalculatorContract {
         List<Deposit> twice = calculator().applyMonthlyInterest(once, asOf);
 
         assertThat(twice).containsExactly(
-                new Deposit(1, "basic", new BigDecimal("1001.66"), OPENED, asOf, List.of()));
+                new Deposit(1, "basic", new BigDecimal("1001.6600000000001"), OPENED, asOf, List.of()));
+    }
+
+    @Test
+    void chainedRunsCarryTheExactBalance() {
+        LocalDate asOf = LocalDate.of(2024, 2, 1);
+        List<Deposit> current = List.of(deposit(1, "basic", "17.93", OPENED, null));
+        List<BigDecimal> balances = new ArrayList<>();
+
+        for (int run = 0; run < 8; run++) {
+            current = calculator().applyMonthlyInterest(current, asOf);
+            balances.add(current.get(0).balance());
+        }
+
+        assertThat(balances).containsExactly(new BigDecimal("17.94"), new BigDecimal("17.950000000000003"),
+                new BigDecimal("17.960000000000004"), new BigDecimal("17.970000000000006"),
+                new BigDecimal("17.980000000000008"), new BigDecimal("17.99000000000001"),
+                new BigDecimal("18.00000000000001"), new BigDecimal("18.02000000000001"));
+        assertThat(current.get(0)).isEqualTo(
+                new Deposit(1, "basic", new BigDecimal("18.02000000000001"), OPENED, asOf, List.of()));
     }
 }

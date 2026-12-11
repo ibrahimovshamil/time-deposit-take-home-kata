@@ -102,7 +102,14 @@ class JpaTimeDepositRepositoryAdapterIT {
                 "SELECT id FROM databasechangelog ORDER BY orderexecuted", String.class);
 
         assertThat(ids).containsExactly("001-create-time-deposits", "002-create-withdrawals",
-                "003-index-withdrawals-time-deposit-id");
+                "003-index-withdrawals-time-deposit-id", "004-balance-numeric-without-scale");
+        List<String> numericColumns = jdbc.queryForList(
+                "SELECT column_name || ':' || coalesce(numeric_precision::text,'-') || ',' "
+                        + "|| coalesce(numeric_scale::text,'-') "
+                        + "FROM information_schema.columns "
+                        + "WHERE table_name IN ('timeDeposits','withdrawals') AND data_type = 'numeric' "
+                        + "ORDER BY table_name, column_name", String.class);
+        assertThat(numericColumns).containsExactly("balance:-,-", "amount:19,2");
         assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
     }
 
@@ -113,7 +120,7 @@ class JpaTimeDepositRepositoryAdapterIT {
         withdrawal(10, 1, "100", "2024-01-15");
 
         assertThat(adapter.findAll()).containsExactly(
-                d(1, "basic", "1000.50", "2024-01-01", null,
+                d(1, "basic", "1000.5", "2024-01-01", null,
                         List.of(w(10, "100.00", "2024-01-15"))),
                 d(2, "premium", "1234567.00", "2023-06-15", "2024-01-31", List.of()));
     }
@@ -152,6 +159,26 @@ class JpaTimeDepositRepositoryAdapterIT {
                 d(1, "basic", "1000.83", "2024-01-01", "2024-02-01",
                         List.of(w(10, "100.00", "2024-01-15"))),
                 d(2, "premium", "2000.00", "2024-01-01", "2023-12-01", List.of()));
+    }
+
+    @Test
+    void updateBalancesStoresTheExactValueAndSkipsValueEqualRows() {
+        deposit(1, "basic", "2024-01-01", null, "1000.83");
+        deposit(2, "premium", "2024-01-01", "2023-12-01", "2000.00");
+
+        adapter.updateBalances(List.of(
+                new Deposit(1, "basic", new BigDecimal("1001.6600000000001"), LocalDate.parse("2024-01-01"),
+                        LocalDate.parse("2024-02-01"), List.of()),
+                new Deposit(2, "premium", new BigDecimal("2000.0"), LocalDate.parse("2024-01-01"),
+                        LocalDate.parse("2023-12-01"), List.of())));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(adapter.findAll()).containsExactly(
+                d(1, "basic", "1001.6600000000001", "2024-01-01", "2024-02-01", List.of()),
+                d(2, "premium", "2000.00", "2024-01-01", "2023-12-01", List.of()));
+        assertThat(jdbc.queryForList("SELECT \"balance\"::text FROM \"timeDeposits\" ORDER BY \"id\"",
+                String.class)).containsExactly("1001.6600000000001", "2000.00");
     }
 
     @Test
