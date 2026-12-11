@@ -64,7 +64,7 @@ Each step adds the lines it introduces. (G = gap in the brief; labels are for th
 ## Architecture
 
 **Stack:** Java 17 (`<java.version>17</java.version>` → `--release 17`), Spring Boot 3.5.x, Spring Web,
-Bean Validation, springdoc-openapi UI, `openapi-generator-maven-plugin` 7.x, Spring Data JPA, PostgreSQL,
+springdoc-openapi UI, `openapi-generator-maven-plugin` 7.x, Spring Data JPA, PostgreSQL,
 Liquibase (`liquibase-core`), Actuator (health only), Testcontainers (postgresql), ArchUnit,
 Lombok (compile-time only, `@Builder` on `Deposit`; since Step 11).
 Unit tests `*Test` via Surefire; integration tests `*IT` via Failsafe.
@@ -77,7 +77,7 @@ org.ikigaidigital.timedeposit
   domain.interest         InterestCalculator (port): List<Deposit> applyMonthlyInterest(List<Deposit>, LocalDate asOf)
                           LegacyInterestCalculator – Deposit → legacy TimeDeposit (same order), calls frozen
                                                      calculator, maps back by index, keeps withdrawals
-                          MoneyConversion: toDouble(BigDecimal), toDecimal(double)   (G5)
+                          (double ↔ BigDecimal inline: doubleValue() in, BigDecimal.valueOf out; G5, since Step 12)
   application.port.in     GetAllTimeDepositsUseCase, UpdateAllBalancesUseCase (updateAll(LocalDate asOf))
   application.port.out    TimeDepositRepository: findAll(), findAllForUpdate(), updateBalances(List<Deposit>)
   application.service     TimeDepositService (plain Java, implements both use cases)
@@ -225,6 +225,18 @@ Each step = one atomic Conventional Commit, green on its own, and adds its own `
 - **Tests first:** `DepositTest` pins `withInterestApplied` and the builder with literal values (red: does not compile). The existing tests are the safety net, and every expected value in them is unchanged.
 - **Commit:** `refactor: add Deposit builder and withInterestApplied, share a test data builder`
 - **Done when:** `./mvnw verify` green (Surefire 57, Failsafe 25); legacy files unchanged; `new Deposit(` appears only in `Deposit.java` and `DepositTest`.
+
+### Step 12 — Remove unnecessary code (post-plan cleanup)
+- **Goal:** no behaviour change; delete what does nothing. Overrides earlier decisions where noted.
+  - `spring-boot-starter` dependency: every other starter already brings it.
+  - `MoneyConversion` (two one-line wrappers once the rounding left in Step 10): inlined into `LegacyInterestCalculator` as `doubleValue()` / `BigDecimal.valueOf`.
+  - Bean Validation in our code (overrides Step 6 Q1): the direct `spring-boot-starter-validation` dependency is removed and `useBeanValidation=false`, so the generated API carries no constraint annotations. (springdoc still brings `hibernate-validator` transitively; nothing in our code uses it.) Nothing was validated before either: the only input, `asOfDate`, has no constraints (a malformed date is a 400 from type conversion), and the generated `@NotNull`/`@Valid` sat on response DTOs, which Spring never validates.
+  - Duplicate `UTC` default: `@Value("${app.time-zone}")`; the default lives only in `application.yml`.
+  - Settings equal to the defaults: `spring.liquibase.change-log`, `management.endpoint.health.show-details: never`, the generator's `dateLibrary=java8`, `@AutoConfigureTestDatabase(replace = NONE)` in the JPA IT; DDL-only `precision`/`scale` on `WithdrawalEntity.amount` (Liquibase owns the schema). Compose keeps its datasource username/password: they sit next to the Postgres service's own credentials, so the deployment is described in one file.
+- **Files:** `pom.xml`, `domain/interest/LegacyInterestCalculator.java`, `domain/interest/MoneyConversion.java` (deleted), `config/BeanConfig.java`, `adapter/out/persistence/WithdrawalEntity.java`, `application.yml`, `JpaTimeDepositRepositoryAdapterIT.java`; docs: `RUNNING.md`, `AI_USAGE.md`, this plan.
+- **Tests first:** none new; every existing test is the safety net and stays unchanged.
+- **Commit:** `refactor: remove unnecessary dependencies, Bean Validation and MoneyConversion`
+- **Done when:** `./mvnw verify` green (Surefire 57, Failsafe 25); legacy files unchanged; no `jakarta.validation` in generated code; generated API otherwise byte-identical.
 
 ## Verification
 

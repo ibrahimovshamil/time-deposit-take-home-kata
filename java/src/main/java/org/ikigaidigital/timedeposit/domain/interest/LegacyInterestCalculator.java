@@ -4,6 +4,7 @@ import org.ikigaidigital.TimeDeposit;
 import org.ikigaidigital.TimeDepositCalculator;
 import org.ikigaidigital.timedeposit.domain.model.Deposit;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +30,7 @@ public class LegacyInterestCalculator implements InterestCalculator {
             Deposit d = deposits.get(i);
             legacy.add(new TimeDeposit(i,
                     d.planType(),
-                    MoneyConversion.toDouble(d.balance()),
+                    d.balance().doubleValue(),
                     d.openedDate(),
                     d.lastInterestAppliedDate()));
         }
@@ -41,7 +42,7 @@ public class LegacyInterestCalculator implements InterestCalculator {
         for (int i = 0; i < deposits.size(); i++) {
             TimeDeposit t = legacy.get(i);
             result.add(deposits.get(i).withInterestApplied(
-                    MoneyConversion.toDecimal(t.getBalance()),
+                    BigDecimal.valueOf(t.getBalance()),
                     t.getLastInterestAppliedDate()));
         }
         return List.copyOf(result);

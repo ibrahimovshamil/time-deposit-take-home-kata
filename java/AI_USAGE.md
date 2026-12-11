@@ -96,7 +96,8 @@ full record of the work: what each agent proposed, what the user decided, and ho
 | 8 | `c20d992` | build: add Actuator health, Dockerfile and docker-compose for local run |
 | 9 | `0e9d297` | docs: add run instructions, assumptions and AI usage notes |
 | 10 | `f98076c` | fix: keep exact calculator balances between runs and round only in the API |
-| 11 | (this commit) | refactor: add Deposit builder and withInterestApplied, share a test data builder |
+| 11 | `276cafd` | refactor: add Deposit builder and withInterestApplied, share a test data builder |
+| 12 | (this commit) | refactor: remove unnecessary dependencies, Bean Validation and MoneyConversion |
 
 ## Decisions made by the human at the gates
 
@@ -116,12 +117,13 @@ overrode some:
 - **Step 4:** *overrode the recommendation*: no null check on the date in the service. The "defaults
   to today" rule belongs to the web adapter.
 - **Step 5:** prove the row lock in an integration test; require the caller's transaction (`MANDATORY`).
-- **Step 6:** *overrode the recommendation*: Bean Validation enabled in the generated API. Whole-body
+- **Step 6:** *overrode the recommendation*: Bean Validation enabled in the generated API (removed from our code again in Step 12: it validated nothing). Whole-body
   JSON assertions; `@Primary` transactional decorator.
 - **Step 7:** seed loads by default; no POST in the seed test.
 - **Step 8:** *overrode the recommendation*: named Postgres volume, so data survives `docker compose down`.
 - **Step 10:** store the calculator's exact value (unscaled `NUMERIC`), round only for display in the API; withdrawal amounts stay `NUMERIC(19,2)`.
 - **Step 11:** refactor only: `Deposit.withInterestApplied` and Lombok `@Builder` on the `Deposit` record (null withdrawals become an empty list; no new validation); one shared test fixture `TestDeposits.aDeposit()` with defaults only for fields that do not affect interest; no builders for `Withdrawal`, entities or generated DTOs.
+- **Step 12:** dead-code sweep requested by the user: removed the redundant `spring-boot-starter`, our Bean Validation setup (overriding Step 6; nothing was validated; springdoc still brings `hibernate-validator` transitively), `MoneyConversion` (inlined), the duplicate `UTC` default, and settings that only repeated defaults (Liquibase changelog path, health `show-details`, generator `dateLibrary`, `@AutoConfigureTestDatabase`, DDL-only `precision`/`scale`). No plan file for this step; recorded in `docs/PLAN.md` only.
 
 ## Where the AI was wrong or was corrected
 

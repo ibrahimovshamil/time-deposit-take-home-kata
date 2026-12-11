@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class BeanConfig {
 
     @Bean
-    Clock clock(@Value("${app.time-zone:UTC}") String zone) {
+    Clock clock(@Value("${app.time-zone}") String zone) {
         return Clock.system(ZoneId.of(zone));
     }
 

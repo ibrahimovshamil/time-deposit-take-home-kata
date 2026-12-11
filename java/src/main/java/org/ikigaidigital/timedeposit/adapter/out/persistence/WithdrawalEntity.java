@@ -25,7 +25,7 @@ class WithdrawalEntity {
     @JoinColumn(name = "timeDepositId")
     private TimeDepositEntity timeDeposit;
 
-    @Column(name = "amount", nullable = false, precision = 19, scale = 2)
+    @Column(name = "amount", nullable = false)
     private BigDecimal amount;
 
     @Column(name = "date", nullable = false)

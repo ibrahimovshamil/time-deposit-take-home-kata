@@ -166,7 +166,7 @@ src/main/java/org/ikigaidigital/
   timedeposit/
     domain/model/              Deposit (record with a builder and withInterestApplied), Withdrawal (record)
     domain/interest/           InterestCalculator (port), LegacyInterestCalculator (wraps the frozen
-                               calculator), MoneyConversion (the only place double meets BigDecimal)
+                               calculator; the only place double meets BigDecimal)
     application/port/in/       GetAllTimeDepositsUseCase, UpdateAllBalancesUseCase
     application/port/out/      TimeDepositRepository
     application/service/       TimeDepositService (plain Java, no Spring)
