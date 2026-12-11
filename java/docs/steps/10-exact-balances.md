@@ -216,3 +216,10 @@ Replace "Column types and precision" with:
 - Remove all TODO comments in `LegacyInterestCalculator` after the fix (user request when starting the step).
 - Design approved by the user at Gate 1.
 - Gate 2 (user): review minor applied — `docs/PLAN.md` G16 and the Step 3/Step 4 test lines annotated as superseded by Step 10.
+
+## Wrap-up
+- Commit: `f98076c` — `fix: keep exact calculator balances between runs and round only in the API`. Not pushed. Commit hook ran `./mvnw -q verify` green.
+- Verify (Docker): Surefire 54/0/0/0, Failsafe 25/0/0/0. Legacy `TimeDeposit*.java` unchanged; no TODO comments; `setScale` only in `TimeDepositWebMapper`.
+- Tests-first: the raw-chain characterization test passed immediately; 17 unit + 6 IT failures, all for the expected reasons (scale, `18.01` vs `18.02000000000001`, missing changeset 004).
+- Manual: M1 (existing volume migrated in place; 004 after 100-seed; old rows kept), M2 (seed GET byte-identical), M3 (API `1001.66`, DB `1001.6600000000001`, unchanged rows not rewritten), M4 (cleaned up) passed.
+- Review: no blocker/major; one minor (stale PLAN wording) applied before the commit.
